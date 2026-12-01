@@ -1,0 +1,34 @@
+# Frame changelog
+
+## v0.4 — lighter plate, crash structure
+- **Plate 4.0 → 3.0 mm.** The rib carries the stiffness: arm first mode ~440 Hz (v0.3: ~500 Hz; v0.1: ~110 Hz), tip deflection 0.03 mm at 3 N. This is the cantilever-only estimate; the new perimeter ring makes the real frame stiffer still.
+- **Perimeter bumper bars** (6 × 3 mm PETG-CF) link each motor's outer spoke tab to its neighbor's → the plate is now a **closed ring frame**. Wall hits load the ring instead of one arm; ducts are bolted to the ring at their outer tabs. Bars are offset 2.5 mm outward (4.6 mm clear of the duct walls). Each side can be turned off with `bumpers` (e.g. drop "front" if the bar shows in the camera view).
+- **Stiffer duct lip:** 1.5 × 2.0 → 2.0 × 2.5 mm (holds the circle better after impacts).
+- Plate footprint 193 × 193 mm (fits the 256 × 256 bed).
+- Net weight: printed frame ~73.5 g (+0.8 g vs v0.3; the plate saving went into the ring and lips). Takeoff ~223.4 g.
+- Checks: 14/14 pass (new: bumper ↔ duct walls).
+
+## v0.3 — balance + wiring
+- **Center-of-gravity model** (every part + electronics with real masses/positions). The script **solves the battery position** so the CG sits on the motor centroid: battery center at **X = +5.4 mm**, rear end at **X = −32.1 mm**. CG height ≈ 15 mm above the plate.
+- **Battery stop** on the TPU pad at the solved rear-end position: push the battery back against it every time = same balance every flight.
+- **Fixed (found while checking clearances):** top-deck rear corners sat ~2–3 mm above the prop tips. Deck and pad now have arcs trimmed around each prop disk (+3 mm). New check: battery/deck vs props.
+- **Fixed:** motor wires along the arm would be pinched under the duct wall → **wire notch** (4.5 × 3 mm) in the bottom of each duct, beside the inner tab.
+- **Zip-tie seats** on both edges of every arm (tie wraps arm + rib, holds motor wires).
+- **XT30 lead notch** in the deck rear edge; **RP1 T-antenna** zip-tie slots on the deck sides; Wyvern antenna slots moved inboard clear of the prop arcs.
+- Deck extended rearward (−32 → −38 mm) so the battery stop fits.
+- Checks: 13/13 pass. Printed frame ~72.7 g, takeoff ~222.6 g.
+
+## v0.2 — stiffness + fit fixes
+**Why:** v0.1 arm analysis showed a first bending mode of ~110 Hz (too close to the motor/rotor vibration range) and 0.47 mm tip deflection at 3 N.
+- Plate 3.5 → **4.0 mm**; arms 10 → **12 mm**, **tapered to 18 mm at the root**
+- **3 × 8 mm rib under each arm** (T-section) → first mode **~500 Hz**, deflection 0.02 mm. Ribs double as landing skids that protect the flow sensor. (Thicker plate alone only reached ~145 Hz; the rib does the work.)
+- Spokes 6 → 7 mm; inner duct-tab screw now threads through plate + rib
+- **Fixed:** camera bracket overlapped the FC board → added a plate **nose**; bracket moved forward (1.0 mm clear of board, 1.5 mm clear of duct lip)
+- **Fixed:** flow mount collided with stack screw heads → relocated pocket + head clearances; sensor now 1.1 mm above skid line
+- **New:** camera mount variants 0° / 10° / 20° (integrated wedge, self-tap from below)
+- **New:** TPU battery pad (ridged, anti-slip); top deck shortened at the front and offset rearward to clear the camera
+- **New:** automatic fit checks + arm analysis in `report.json`
+- Cost: printed frame ~64 → ~72.5 g; takeoff ~213 → ~222 g
+
+## v0.1 — first parametric layout
+- Option B: PETG-CF plate + 4 bolt-on TPU ducts, wheelbase 138.8 mm, ~64 g printed

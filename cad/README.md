@@ -1,0 +1,86 @@
+# Frame CAD — v0.4 (parametric, CadQuery)
+
+All parts come from `drone_frame.py`. **Change numbers in `PARAMS`, rerun, reprint.** Never hand-edit the STLs.
+
+```bash
+pip install cadquery trimesh matplotlib
+python cad/drone_frame.py     # → cad/out/*.stl, *.step, report.json
+python cad/render.py          # → cad/out/preview_*.png
+```
+
+## Key numbers (v0.4) — all from `out/report.json`
+| Item | Value |
+|---|---|
+| Duct inner / outer diameter | 79.5 / 81.9 mm |
+| Wheelbase (diagonal motor to motor) | **138.8 mm** |
+| Arm: plate 3 mm, 12 mm wide (18 mm at root), 3 × 8 mm rib underneath | first bending mode **~440 Hz** cantilever-only (v0.1: ~110 Hz) |
+| Arm tip deflection at 3 N | 0.03 mm (v0.1: 0.47 mm) |
+| Structure | Closed ring frame: perimeter bumper bars link neighboring spoke tabs |
+| Plate footprint | 193 × 193 mm (fits 256 × 256 bed) |
+| Est. printed frame | ~73.5 g |
+| Est. takeoff weight (3S 650) | **~223.4 g** (26 g under 250 g) |
+| Battery position (solved for CG) | center X = +5.5 mm; **rear end against the pad stop** (X = −32.0 mm) |
+| CG | on the motor centroid (±0.0 mm), ~15 mm above plate top |
+| Fit checks | 14/14 pass (incl. bumper ↔ duct walls) — camera, nose, flow sensor height, board corners, duct gaps, rib vs screw heads, CG X/Y, battery vs props, battery vs camera at 0/10/20° |
+
+## Parts
+| File | Material | Qty | Orientation on the bed | Notes |
+|---|---|---|---|---|
+| `main_plate.stl` | PETG-CF | 1 | **Top face DOWN** (ribs pointing up) | Motor pads print flat on the bed. 4–5 walls, 40–50% gyroid |
+| `duct.stl` | TPU 95A–98A | 4 | Tabs down | 3 walls (1.2 mm), slow |
+| `top_deck.stl` | PETG-CF | 1 | Flat | 3 walls, 30% infill |
+| `battery_pad.stl` | TPU | 1 | Flat, ridges up | Anti-slip; sits on the deck under the battery |
+| `camera_mount_tilt00/10/20.stl` | TPU (or PETG) | 1 each | Base down | Print all three; swap to set camera angle. Screws come up from under the plate |
+| `flow_mount.stl` | TPU | 1 | Flat base down | Bolts under the rear of the center body; clears stack screw heads |
+| `coupon_hole_gauge.stl` | PETG-CF | 1 | Flat | 1.7 → 2.4 mm (notch = 1.7 end) |
+| `coupon_arm.stl` | PETG-CF | 1 | Top face down | Real arm section: test motor fit, rib print quality, feel stiffness |
+| `coupon_duct_ring.stl` | TPU | 1 | Flat | Prop clearance + TPU tuning |
+
+## Print order (do not skip the coupons)
+1. **Dry filament.** PETG-CF ~65 °C 4–6 h; TPU ~50–55 °C 6+ h.
+2. **Hole gauge (PETG-CF):** find which hole an M2 screw passes freely through (→ `m2_clear`) and which one an M2 screw self-taps firmly into (→ `m2_tap`). Update `PARAMS`.
+3. **Arm coupon:** bolt an F1404 on with the included screws. Check the pattern (9×9 expected), that screws don't touch the windings (screw length!), and the center hole clears the shaft clip.
+4. **Duct ring coupon (TPU):** put a D76 prop on a motor on the bench (no power) and spin it by hand inside the ring. Aim for an even 1.5–2 mm gap. Adjust `tip_gap`.
+5. Print the **main plate**, then **4 ducts**, then deck and mounts.
+6. **Weigh every printed part** → `docs/weights.md`. Compare with `report.json`.
+
+## Starting slicer settings (tune on your Centauri Carbon 2)
+| | PETG-CF | TPU 95A–98A |
+|---|---|---|
+| Nozzle | 0.4 mm hardened (stock on CC2) | 0.4 mm |
+| Nozzle temp | 240–260 °C | 220–235 °C |
+| Bed temp | 70–80 °C | 40–50 °C |
+| Speed | 60–120 mm/s (limit volumetric flow ~10–12 mm³/s) | **20–40 mm/s**, volumetric ≤ 3–4 mm³/s |
+| Retraction | Normal–low | Minimal (0–0.8 mm), slow |
+| Cooling fan | 20–40% | 30–60% |
+| Layer height | 0.2 mm | 0.2 mm |
+| Chamber | Door/lid slightly open if you see heat creep | Open |
+| Feeding | Normal | **Bypass the CANVAS unit**: feed from an external spool straight to the toolhead (see Elegoo's TPU guidance for the CC2) |
+| Bed prep | Glue stick on textured PEI (PETG can bond too hard to smooth PEI) | Glue stick as a release layer |
+
+## Wiring layout (v0.3)
+- **Motor wires:** along the top of each arm → through the **wire notch** at the bottom of the duct wall (toward center) → FC motor pads. Zip tie around arm + rib at the edge notches.
+- **Battery:** strap through the deck slots; leads exit the **rear**; XT30 sits in the deck rear notch. Push the battery back against the pad **stop** (sets CG).
+- **RP1 receiver:** under the deck rear; T-antenna elements zip-tied to the side slots, angled out/down.
+- **Wyvern antennas:** zip-tied to the rear slots, vertical-ish, spread apart.
+- **MTF-01 + LED:** wires up through the flow-mount wire hole and the plate wire slot to the FC.
+- **Re-run the script if you change the battery** (`batt_g`, `batt_l`): it re-solves the battery position and moves the stop.
+
+## Hardware for assembly
+- **M2 × 6–8 mm** (motor screws come with the motors; check length on the coupon)
+- **M2 × 6 mm** for the duct tabs (12 total, self-tap into the plate spoke ends)
+- **M2 standoffs/long screws** for the 25.5 stack (FC → spacer → Wyvern Link → top deck), height = `stack_h` (22 mm placeholder, **measure** the real stack)
+- **M2 rubber grommets** for the FC (vibration isolation)
+- M2 × 6 for camera mount (2) and flow mount (2)
+- Battery strap 10–15 mm wide × 150–200 mm, anti-slip pad on top deck
+- Zip ties for the antennas (top deck rear slots)
+
+## MEASURE list (update PARAMS when parts arrive)
+- [ ] Motor bolt pattern (`motor_pattern`), motor height incl. prop hub → `duct_h` (prop plane should sit ~mid-duct or a bit above)
+- [ ] Real stack height FC + grommets + Wyvern Link → `stack_h`
+- [ ] MTF-01 body L × W × H (`mtf_l`, `mtf_w`, `mtf_h`) — placeholders now
+- [ ] Wyvern camera width (14 mm nano vs 19 mm M12) → `cam_w`
+- [ ] LED strip size (`led_l`, `led_w`)
+
+## Changelog
+See `CHANGELOG.md`.

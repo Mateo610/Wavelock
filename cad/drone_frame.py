@@ -1,0 +1,636 @@
+"""
+Parametric 3" ducted indoor drone frame — v0.4
+Generates STL + STEP for every printed part, test coupons, an arm stiffness
+analysis and automatic fit/clearance checks.
+
+Run:   python cad/drone_frame.py            (outputs to cad/out/)
+Edit:  change values in PARAMS, rerun. Every part, check and number updates.
+
+Conventions: +X = front, +Y = left, +Z = up (plate top face = Z 0..plate_t). Units = mm.
+Values marked MEASURE are placeholders until checked with calipers on real parts.
+"""
+import json
+import math
+import os
+
+import cadquery as cq
+
+VERSION = "0.4"
+
+# ----------------------------------------------------------------------------
+# PARAMETERS
+# ----------------------------------------------------------------------------
+PARAMS = {
+    # --- Props & ducts (Gemfan D76) ---
+    "prop_d": 76.0,
+    "tip_gap": 1.75,
+    "duct_wall": 1.2,          # 3 perimeters @ 0.4
+    "duct_h": 22.0,            # MEASURE prop plane height on real motor+prop
+    "duct_lip_w": 2.0,         # v0.4: stiffer lip (was 1.5)
+    "duct_lip_h": 2.5,         # v0.4 (was 2.0)
+    "duct_tab_t": 2.5,
+    "duct_tab_w": 7.0,
+
+    # --- Wiring (v0.3) ---
+    "wire_notch_w": 4.5,       # gap in the bottom of each duct wall for motor wires
+    "wire_notch_h": 3.0,
+    "wire_notch_offset": 5.5,  # lateral offset from arm centerline (beside the inner duct tab)
+    "tie_notch_r": 46.0,       # radius (from center) of zip-tie notches on arm edges
+    "xt30_w": 10.5, "xt30_h": 5.5,   # MEASURE XT30 body (lead notch in deck rear)
+
+    # --- Motors (T-Motor F1404) ---
+    "motor_pattern": 9.0,      # MEASURE (9x9 typical for 1404)
+    "motor_center_hole": 5.5,
+    "motor_pad_d": 20.0,
+    "motor_d": 17.9, "motor_h": 16.6, "motor_g": 9.3, "prop_g": 3.0,
+
+    # --- Stack (MicoAir743v2-AIO + Wyvern Link) ---
+    "board_w": 36.0,
+    "stack_pattern": 25.5,
+    "stack_h": 22.0,           # MEASURE: plate top -> top deck bottom
+    "screw_head_d": 4.0,       # M2 button/socket head (for clearance checks)
+
+    # --- Fits ---
+    "m2_clear": 2.2,           # tune with hole gauge
+    "m2_tap": 1.8,             # tune with hole gauge
+
+    # --- Main plate (PETG-CF) — v0.2 stiffened ---
+    "plate_t": 3.0,            # v0.4: rib carries stiffness (v0.1 3.5, v0.2-0.3 4.0)
+    "center_w": 46.0,
+    "arm_w": 12.0,             # width at motor (v0.1: 10)
+    "arm_root_w": 18.0,        # width at center body (tapered arm)
+    "rib_w": 3.0,              # bottom rib under each arm (I/T-section)
+    "rib_h": 8.0,              # rib depth below plate; doubles as landing skids
+    "rib_start": 22.0,         # radius where rib starts (clears stack screw heads)
+    "spoke_w": 7.0,            # v0.1: 6
+    "spoke_pad_d": 7.5,
+    "clearance": 3.0,
+    "bumpers": ("front", "rear", "left", "right"),   # v0.4 perimeter bars linking neighboring spoke tabs
+    "bumper_w": 6.0,
+    "bumper_offset": 2.5,      # push bars outward from the tab-pad centers to clear the duct walls
+    "nose_l": 9.0,             # plate extension in front of center body (camera seat)
+    "nose_w": 19.0,
+
+    # --- Top deck (PETG-CF) ---
+    "deck_x_front": 18.0,      # front edge stops behind camera bracket
+    "deck_x_rear": -38.0,       # v0.3: extended so the battery stop fits (corners trimmed clear of props)
+    "deck_w": 36.0,
+    "deck_t": 2.5,
+    "strap_slot": (3.2, 17.0),
+    "strap_slot_xs": (8.0, -22.0),
+
+    # --- Camera mount ---
+    "cam_w": 14.0,             # 14 = Wyvern nano cam; 19 = M12 module
+    "cam_pivot_h": 11.0,
+    "cam_wall_t": 1.8,
+    "cam_base_l": 12.0,
+    "cam_x": 25.0,             # bracket center X
+    "cam_tilts": (0, 10, 20),  # printed variants (degrees, nose up)
+
+    # --- Flow sensor + LED mount (TPU) ---
+    "mtf_l": 25.0, "mtf_w": 11.0, "mtf_h": 4.5,   # MEASURE MicoAir MTF-01 body (placeholders)
+    "led_l": 10.0, "led_w": 4.0,
+    "flow_x": -19.0,           # mount center X (under rear of center body)
+    "flow_base_t": 1.6,
+
+    # --- Battery (3S 650 XT30, approx) ---
+    "batt_l": 75.0, "batt_w": 18.0, "batt_h": 20.0, "batt_g": 55.0,   # MEASURE
+    "batt_x": None,            # None = solve automatically for CG on the motor centroid
+    "cg_tolerance_mm": 2.0,
+    # electronics masses (g) for the CG model
+    "fc_g": 10.0, "wyvern_board_g": 12.0, "cam_g": 4.0, "rx_g": 2.2, "mtf_g": 4.5, "led_g": 1.0,
+    "xt30_lead_g": 6.0, "wiring_misc_g": 6.0,
+
+    # --- Materials ---
+    "rho_petg_cf": 1.30, "rho_tpu": 1.21,
+    "fill_plate": 0.65, "fill_tpu": 1.0,
+    "E_petg_cf_mpa": 3500.0,   # conservative printed-part modulus (flat, along lines)
+}
+
+P = PARAMS
+P["duct_id"] = P["prop_d"] + 2 * P["tip_gap"]
+P["duct_od"] = P["duct_id"] + 2 * P["duct_wall"]
+board_half_diag = (P["board_w"] / 2) * math.sqrt(2)
+P["r_motor"] = round(board_half_diag + P["duct_od"] / 2 + P["clearance"], 2)
+P["wheelbase"] = round(2 * P["r_motor"], 1)
+P["adjacent_motor_spacing"] = round(P["r_motor"] * math.sqrt(2), 1)
+P["tab_hole_r"] = P["duct_od"] / 2 + 2.5
+P["rib_end"] = P["r_motor"] - P["motor_pad_d"] / 2 - 1.0
+
+MOTOR_ANGLES = [45, 135, 225, 315]
+SPOKE_ANGLES = [180, 60, -60]
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
+os.makedirs(OUT, exist_ok=True)
+
+
+def rot(wp, ang):
+    return wp.rotate((0, 0, 0), (0, 0, 1), ang)
+
+
+def polar(r, ang_deg):
+    a = math.radians(ang_deg)
+    return r * math.cos(a), r * math.sin(a)
+
+
+def stack_pts():
+    s = P["stack_pattern"] / 2
+    return [(s, s), (s, -s), (-s, s), (-s, -s)]
+
+
+# ----------------------------------------------------------------------------
+# PARTS
+# ----------------------------------------------------------------------------
+def bumper_bars():
+    """(p1, p2, (motor_a, motor_b)) bar centerline endpoints for each enabled side."""
+    r = P["r_motor"]
+    bars = []
+    for i, a in enumerate(MOTOR_ANGLES):
+        b = MOTOR_ANGLES[(i + 1) % 4]
+        side = {45: "left", 135: "rear", 225: "right", 315: "front"}[a]
+        if side not in P["bumpers"]:
+            continue
+        ax, ay = polar(r, a); bx, by = polar(r, b)
+        p1 = (ax + polar(P["tab_hole_r"], a + 60)[0], ay + polar(P["tab_hole_r"], a + 60)[1])
+        p2 = (bx + polar(P["tab_hole_r"], b - 60)[0], by + polar(P["tab_hole_r"], b - 60)[1])
+        mx_, my_ = (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
+        nrm = math.hypot(mx_, my_)
+        ox, oy = mx_ / nrm * P["bumper_offset"], my_ / nrm * P["bumper_offset"]
+        bars.append(((p1[0] + ox, p1[1] + oy), (p2[0] + ox, p2[1] + oy), (a, b)))
+    return bars
+
+
+def main_plate():
+    t, r = P["plate_t"], P["r_motor"]
+    body = (cq.Workplane("XY").rect(P["center_w"], P["center_w"]).extrude(t)
+            .edges("|Z").fillet(5))
+    # nose (camera seat)
+    cw = P["center_w"] / 2
+    nose = (cq.Workplane("XY").center(cw + P["nose_l"] / 2 - 2, 0)
+            .rect(P["nose_l"] + 4, P["nose_w"]).extrude(t).edges("|Z").fillet(2))
+    body = body.union(nose)
+
+    for ang in MOTOR_ANGLES:
+        rw, tw = P["arm_root_w"], P["arm_w"]
+        arm = (cq.Workplane("XY").polyline([(0, -rw / 2), (r, -tw / 2), (r, tw / 2), (0, rw / 2)])
+               .close().extrude(t))
+        pad = cq.Workplane("XY").center(r, 0).circle(P["motor_pad_d"] / 2).extrude(t)
+        part = arm.union(pad)
+        for s in SPOKE_ANGLES:
+            L = P["tab_hole_r"]
+            sx, sy = polar(L / 2, s)
+            spoke = (cq.Workplane("XY").center(r + sx, sy).rect(L, P["spoke_w"]).extrude(t)
+                     .rotate((r + sx, sy, 0), (r + sx, sy, 1), s))
+            ex, ey = polar(L, s)
+            spad = cq.Workplane("XY").center(r + ex, ey).circle(P["spoke_pad_d"] / 2).extrude(t)
+            part = part.union(spoke).union(spad)
+        # bottom rib with 45° tapered ends (profile in XZ, extruded across Y)
+        rs, re_, rh = P["rib_start"], P["rib_end"], P["rib_h"]
+        rib = (cq.Workplane("XZ").polyline([(rs, 0), (re_, 0), (re_ - rh * 0.8, -rh), (rs + rh * 0.8, -rh)])
+               .close().extrude(P["rib_w"] / 2, both=True))
+        part = part.union(rib)
+        body = body.union(rot(part, ang))
+
+    # perimeter bumper bars: tie each motor's outer spoke tab to its neighbor's (closed ring frame)
+    for p1, p2, _ in bumper_bars():
+        mx_, my_ = (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
+        L = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+        ang_b = math.degrees(math.atan2(p2[1] - p1[1], p2[0] - p1[0]))
+        bar = (cq.Workplane("XY").center(mx_, my_).rect(L, P["bumper_w"]).extrude(t)
+               .rotate((mx_, my_, 0), (mx_, my_, 1), ang_b))
+        body = body.union(bar)
+
+    zlo, depth = -P["rib_h"], P["rib_h"] + t
+    pts_motor, pts_tab = [], []
+    h = P["motor_pattern"] / 2
+    for ang in MOTOR_ANGLES:
+        mx, my = polar(r, ang)
+        body = body.cut(cq.Workplane("XY").center(mx, my).circle(P["motor_center_hole"] / 2).extrude(t))
+        a = math.radians(ang)
+        for dx, dy in [(h, h), (h, -h), (-h, h), (-h, -h)]:
+            pts_motor.append((mx + dx * math.cos(a) - dy * math.sin(a), my + dx * math.sin(a) + dy * math.cos(a)))
+        for s in SPOKE_ANGLES:
+            ex, ey = polar(P["tab_hole_r"], ang + s)
+            pts_tab.append((mx + ex, my + ey))
+    body = body.cut(cq.Workplane("XY").pushPoints(pts_motor).circle(P["m2_clear"] / 2).extrude(t))
+    body = body.cut(cq.Workplane("XY", origin=(0, 0, zlo)).pushPoints(pts_tab)
+                    .circle(P["m2_tap"] / 2).extrude(depth))
+
+    cam = [(P["cam_x"], 6), (P["cam_x"], -6)]
+    flow = [(P["flow_x"], 9), (P["flow_x"], -9)]
+    body = body.cut(cq.Workplane("XY").pushPoints(stack_pts() + cam + flow)
+                    .circle(P["m2_clear"] / 2).extrude(t))
+    body = body.cut(cq.Workplane("XY").rect(10, 6).extrude(t))                 # wire pass-through
+    # lightening windows in the center body (between stack holes, clear of the flow screws)
+    for (wx, wy) in [(0, 9.5), (0, -9.5)]:
+        body = body.cut(cq.Workplane("XY").center(wx, wy).rect(12, 5).extrude(t).edges("|Z").fillet(1.5))
+    # zip-tie seats: small notches on both arm edges (tie wraps the whole arm + rib, holds motor wires)
+    tr = P["tie_notch_r"]
+    w_at = P["arm_root_w"] + (P["arm_w"] - P["arm_root_w"]) * tr / r
+    for ang in MOTOR_ANGLES:
+        for side in (1, -1):
+            nx, ny = tr, side * w_at / 2
+            notch = cq.Workplane("XY").center(nx, ny).rect(1.8, 2.0).extrude(t)
+            body = body.cut(rot(notch, ang))
+    return body
+
+
+def duct():
+    idr, odr, hgt = P["duct_id"] / 2, P["duct_od"] / 2, P["duct_h"]
+    d = cq.Workplane("XY").circle(odr).circle(idr).extrude(hgt)
+    d = d.union(cq.Workplane("XY").workplane(offset=hgt - P["duct_lip_h"])
+                .circle(odr + P["duct_lip_w"]).circle(idr).extrude(P["duct_lip_h"]))
+    tab_len = P["tab_hole_r"] + 3.5 - idr
+    for s in SPOKE_ANGLES:
+        cx, cy = polar(idr + tab_len / 2, s)
+        tab = (cq.Workplane("XY").center(cx, cy).rect(tab_len, P["duct_tab_w"]).extrude(P["duct_tab_t"])
+               .rotate((cx, cy, 0), (cx, cy, 1), s))
+        hx, hy = polar(P["tab_hole_r"], s)
+        d = d.union(tab).cut(cq.Workplane("XY").center(hx, hy).circle(P["m2_clear"] / 2).extrude(P["duct_tab_t"]))
+    d = d.cut(cq.Workplane("XY").circle(idr).extrude(hgt))
+    # wire notch: where the duct wall crosses the arm (toward center), beside the inner tab
+    ang = 180 + math.degrees(math.atan2(P["wire_notch_offset"], idr))
+    nx, ny = polar(idr + P["duct_wall"] / 2, ang)
+    notch = (cq.Workplane("XY").center(nx, ny).rect(P["duct_wall"] * 4, P["wire_notch_w"]).extrude(P["wire_notch_h"])
+             .rotate((nx, ny, 0), (nx, ny, 1), ang))
+    return d.cut(notch)
+
+
+def prop_keepout(h, margin=3.0, z0=-1.0):
+    """Cylinders over each prop disk (+margin): nothing on the deck may sit above the props."""
+    pts = [polar(P["r_motor"], a) for a in MOTOR_ANGLES]
+    return (cq.Workplane("XY", origin=(0, 0, z0)).pushPoints(pts)
+            .circle(P["prop_d"] / 2 + margin).extrude(h + 10))
+
+
+def top_deck():
+    t = P["deck_t"]
+    xf, xr = P["deck_x_front"], P["deck_x_rear"]
+    cx, L = (xf + xr) / 2, xf - xr
+    deck = (cq.Workplane("XY").center(cx, 0).rect(L, P["deck_w"]).extrude(t).edges("|Z").fillet(4))
+    deck = deck.cut(prop_keepout(t))
+    deck = deck.cut(cq.Workplane("XY").pushPoints(stack_pts()).circle(P["m2_clear"] / 2).extrude(t))
+    sx, sy = P["strap_slot"]
+    deck = deck.cut(cq.Workplane("XY").pushPoints([(x, 0) for x in P["strap_slot_xs"]]).rect(sx, sy).extrude(t))
+    zx = xr + 4
+    deck = deck.cut(cq.Workplane("XY").pushPoints([(zx, 8), (zx, -8), (zx + 5, 8), (zx + 5, -8)])
+                    .rect(1.6, 3.5).extrude(t))
+    deck = deck.cut(cq.Workplane("XY").center(-7, 0).rect(14, 14).extrude(t).edges("|Z").fillet(2))
+    # XT30 lead notch in the rear edge (battery lead + FC pigtail meet here)
+    deck = deck.cut(cq.Workplane("XY").center(xr, 0).rect(6, P["xt30_w"] - 2).extrude(t))
+    # RP1 T-antenna: zip-tie slot pairs on both sides near the rear (antenna elements angled out)
+    for y in (1, -1):
+        deck = deck.cut(cq.Workplane("XY").pushPoints([(xr + 12, y * (P["deck_w"] / 2 - 5)),
+                                                       (xr + 17, y * (P["deck_w"] / 2 - 5))])
+                        .rect(3.5, 1.6).extrude(t))
+    return deck
+
+
+def battery_pad():
+    """TPU anti-slip pad for the top deck: same outline + strap slots, ridges across Y."""
+    xf, xr = P["deck_x_front"], P["deck_x_rear"]
+    cx, L = (xf + xr) / 2, xf - xr
+    pad = cq.Workplane("XY").center(cx, 0).rect(L - 2, P["batt_w"] + 6).extrude(1.0)
+    pad = pad.cut(prop_keepout(1.0))
+    x = xr + 4
+    while x < xf - 3:
+        pad = pad.union(cq.Workplane("XY", origin=(0, 0, 1.0)).center(x, 0).rect(1.0, P["batt_w"] + 4).extrude(0.6))
+        x += 3.0
+    pad = pad.cut(prop_keepout(4.0))
+    # battery locator stop at the battery's rear end (from the CG solve)
+    stop_x = P["batt_x_solved"] - P["batt_l"] / 2 - 1.0
+    if xr + 1 < stop_x < xf - 1:
+        pad = pad.union(cq.Workplane("XY", origin=(0, 0, 1.0)).center(stop_x, 0).rect(2.0, P["batt_w"]).extrude(3.0))
+    sx, sy = P["strap_slot"]
+    pad = pad.cut(cq.Workplane("XY").pushPoints([(sx_, 0) for sx_ in P["strap_slot_xs"]])
+                  .rect(sx + 0.6, sy + 0.6).extrude(2.0))
+    return pad.cut(cq.Workplane("XY").pushPoints(stack_pts()).circle(2.6).extrude(2.0))   # clear stack screw heads
+
+
+def camera_bracket_flat():
+    w, wt, ph, bl = P["cam_w"], P["cam_wall_t"], P["cam_pivot_h"], P["cam_base_l"]
+    inner = w + 0.4
+    base_t = 2.5
+    b = cq.Workplane("XY").rect(bl, inner + 2 * wt).extrude(base_t)
+    wall_h = ph + 5
+    for side in (1, -1):
+        y = side * (inner / 2 + wt / 2)
+        wall = cq.Workplane("XY").center(0, y).rect(bl, wt).extrude(wall_h)
+        pivot = (cq.Workplane("XZ", origin=(0, y + side * wt, 0)).center(0, ph)
+                 .circle(P["m2_clear"] / 2).extrude(wt * 2 * side))
+        b = b.union(wall).cut(pivot)
+    return b, inner + 2 * wt, wall_h
+
+
+def camera_mount(tilt_deg=0):
+    """Bracket on an integrated wedge. Screws come up from under the plate (self-tap into the wedge)."""
+    b, width, wall_h = camera_bracket_flat()
+    bl = P["cam_base_l"]
+    if tilt_deg:
+        # pivot about the rear-bottom edge, nose up
+        b = b.rotate((-bl / 2, 0, 0), (-bl / 2, 1, 0), -tilt_deg)
+        rise = bl * math.tan(math.radians(tilt_deg))
+        wedge = (cq.Workplane("XZ").polyline([(-bl / 2, 0), (bl / 2, 0), (bl / 2, rise + 0.5), (-bl / 2, 0.5)])
+                 .close().extrude(width / 2, both=True))
+        b = b.union(wedge)
+    hole_h = 2.5 + bl * math.tan(math.radians(tilt_deg)) + 1
+    return b.cut(cq.Workplane("XY").pushPoints([(0, 6), (0, -6)]).circle(P["m2_tap"] / 2).extrude(min(hole_h, 6)))
+
+
+def flow_mount():
+    """TPU cradle under the rear of the center body. Sensor long side along X, LED pocket behind it.
+    Local origin = (flow_x, 0); base top face at Z=0 (against plate underside)."""
+    L, W, H = P["mtf_l"] + 0.4, P["mtf_w"] + 0.4, P["mtf_h"]
+    wall, bt = 1.6, P["flow_base_t"]
+    base = cq.Workplane("XY", origin=(0, 0, -bt)).rect(36, 26).extrude(bt).edges("|Z").fillet(3)
+    base = base.cut(cq.Workplane("XY", origin=(0, 0, -bt)).pushPoints([(0, 9), (0, -9)])
+                    .circle(P["m2_tap"] / 2).extrude(bt))
+    # clearance for stack screw heads (global (-12.75, ±12.75))
+    s = P["stack_pattern"] / 2
+    base = base.cut(cq.Workplane("XY", origin=(0, 0, -bt))
+                    .pushPoints([(-s - P["flow_x"], s), (-s - P["flow_x"], -s)])
+                    .circle(P["screw_head_d"] / 2 + 0.6).extrude(bt))
+    sx = 3.0
+    z0 = -bt - H
+    box = (cq.Workplane("XY", origin=(0, 0, z0)).center(sx, 0).rect(L + 2 * wall, W + 2 * wall).extrude(H)
+           .cut(cq.Workplane("XY", origin=(0, 0, z0)).center(sx, 0).rect(L, W).extrude(H)))
+    lip = (cq.Workplane("XY", origin=(0, 0, z0 - 0.8)).center(sx, 0).rect(L + 2 * wall, W + 2 * wall).extrude(0.8)
+           .cut(cq.Workplane("XY", origin=(0, 0, z0 - 0.8)).center(sx, 0).rect(L - 3, W - 3).extrude(0.8)))
+    lx = -15.0
+    led = (cq.Workplane("XY", origin=(0, 0, -bt - 2)).center(lx, 0).rect(P["led_w"] + 2, P["led_l"] + 2).extrude(2)
+           .cut(cq.Workplane("XY", origin=(0, 0, -bt - 2)).center(lx, 0).rect(P["led_w"], P["led_l"]).extrude(2)))
+    m = base.union(box).union(lip).union(led)
+    return m.cut(cq.Workplane("XY", origin=(0, 0, -bt)).center(sx + L / 2 - 3, 0).rect(4, 3).extrude(bt))
+
+
+# --- Test coupons -------------------------------------------------------------
+def coupon_hole_gauge():
+    sizes = [1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3, 2.4]
+    bar = cq.Workplane("XY").rect(8 * len(sizes) + 6, 10).extrude(4.0)
+    x0 = -(8 * (len(sizes) - 1)) / 2
+    for i, d in enumerate(sizes):
+        bar = bar.cut(cq.Workplane("XY").center(x0 + 8 * i, 0).circle(d / 2).extrude(4.0))
+    return bar.cut(cq.Workplane("XY").center(x0 - 6, 5).rect(3, 3).extrude(4.0))
+
+
+def coupon_arm():
+    """Short arm section (pad + tapered arm + rib) to test motor fit and feel stiffness."""
+    t = P["plate_t"]
+    pad = cq.Workplane("XY").circle(P["motor_pad_d"] / 2).extrude(t)
+    arm = cq.Workplane("XY").polyline([(-30, -P["arm_root_w"] / 2 * 0.8), (0, -P["arm_w"] / 2),
+                                       (0, P["arm_w"] / 2), (-30, P["arm_root_w"] / 2 * 0.8)]).close().extrude(t)
+    rh = P["rib_h"]
+    rib = (cq.Workplane("XZ").polyline([(-30, 0), (-11, 0), (-11 - rh * 0.8, -rh), (-30, -rh)])
+           .close().extrude(P["rib_w"] / 2, both=True))
+    c = pad.union(arm).union(rib)
+    c = c.cut(cq.Workplane("XY").circle(P["motor_center_hole"] / 2).extrude(t))
+    h = P["motor_pattern"] / 2
+    return c.cut(cq.Workplane("XY").pushPoints([(h, h), (h, -h), (-h, h), (-h, -h)])
+                 .circle(P["m2_clear"] / 2).extrude(t))
+
+
+def coupon_duct_ring():
+    idr, odr = P["duct_id"] / 2, P["duct_od"] / 2
+    ring = cq.Workplane("XY").circle(odr).circle(idr).extrude(8)
+    return ring.union(cq.Workplane("XY").workplane(offset=6).circle(odr + P["duct_lip_w"]).circle(idr).extrude(2))
+
+
+# ----------------------------------------------------------------------------
+# ANALYSIS & CHECKS
+# ----------------------------------------------------------------------------
+def arm_section(t, w, rib_w, rib_h):
+    parts = [(w, t, rib_h + t / 2)] + ([(rib_w, rib_h, rib_h / 2)] if rib_h > 0 else [])
+    A = sum(b * h for b, h, _ in parts)
+    zc = sum(b * h * z for b, h, z in parts) / A
+    I = sum(b * h ** 3 / 12 + b * h * (z - zc) ** 2 for b, h, z in parts)
+    return A, I
+
+
+def arm_analysis(t, w, rib_w, rib_h, label):
+    """Cantilever from the center-body edge to the motor. Tip mass = motor + prop + screws."""
+    L = P["r_motor"] - (P["center_w"] / 2 * math.sqrt(2) - 2.0)
+    A, I = arm_section(t, w, rib_w, rib_h)
+    k = 3 * P["E_petg_cf_mpa"] * I / L ** 3           # N/mm
+    arm_g = A * L * P["rho_petg_cf"] / 1000 * P["fill_plate"]
+    m = (P["motor_g"] + P["prop_g"] + 1.0 + 0.24 * arm_g) / 1000
+    f = math.sqrt(k * 1000 / m) / (2 * math.pi)
+    return {"variant": label, "I_mm4": round(I, 1), "tip_deflection_mm_at_3N": round(3.0 / k, 3),
+            "first_bending_mode_hz": round(f), "free_length_mm": round(L, 1)}
+
+
+def circle_clear(px, py, cx, cy, rad):
+    return math.hypot(px - cx, py - cy) - rad
+
+
+def checks():
+    out = []
+    r = P["r_motor"]
+    duct_outer = P["duct_od"] / 2 + P["duct_lip_w"]
+    front_duct = polar(r, 45)
+    # 1. camera bracket corners vs front ducts
+    w = P["cam_w"] + 0.4 + 2 * P["cam_wall_t"]
+    xb0, xb1 = P["cam_x"] - P["cam_base_l"] / 2, P["cam_x"] + P["cam_base_l"] / 2
+    worst = min(circle_clear(x, w / 2, *front_duct, duct_outer) for x in (xb0, xb1))
+    out.append(("camera bracket ↔ duct lip", round(worst, 2), worst >= 1.0))
+    # 2. camera bracket vs FC board edge
+    gap = xb0 - P["board_w"] / 2
+    out.append(("camera bracket ↔ FC board edge (X)", round(gap, 2), gap >= 0.5))
+    # 3. nose vs ducts
+    nx = P["center_w"] / 2 + P["nose_l"]
+    nclear = circle_clear(nx, P["nose_w"] / 2, *front_duct, P["duct_od"] / 2)   # plate level: wall, not lip
+    out.append(("plate nose ↔ duct wall", round(nclear, 2), nclear >= 1.0))
+    # 4. flow sensor optics above rib bottom (rib = landing skid)
+    sensor_bottom = P["flow_base_t"] + P["mtf_h"] + 0.8
+    out.append(("flow sensor bottom above skid bottom", round(P["rib_h"] - sensor_bottom, 2),
+                P["rib_h"] - sensor_bottom >= 0.5))
+    # 5. ducts ↔ board corners
+    corner = (P["board_w"] / 2, P["board_w"] / 2)
+    dclear = circle_clear(*corner, *front_duct, P["duct_od"] / 2)
+    out.append(("duct ↔ FC board corner", round(dclear, 2), dclear >= 2.0))
+    # 6. adjacent ducts (lips) don't touch
+    adj = P["adjacent_motor_spacing"] - 2 * duct_outer
+    out.append(("adjacent duct lips gap", round(adj, 2), adj >= 2.0))
+    # 8. bumper bars clear of duct walls: sample the bar's inner edge, ignore the ends inside the tab pads
+    if P["bumpers"]:
+        worst = 99
+        for p1, p2, (a, b) in bumper_bars():
+            L = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+            ux, uy = (p2[0] - p1[0]) / L, (p2[1] - p1[1]) / L
+            mx_, my_ = (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2
+            nx, ny = -uy, ux
+            if nx * mx_ + ny * my_ > 0:
+                nx, ny = -nx, -ny
+            for k in range(1, 40):
+                f = k / 40
+                if f * L < P["spoke_pad_d"] or (1 - f) * L < P["spoke_pad_d"]:
+                    continue
+                px = p1[0] + ux * f * L + nx * P["bumper_w"] / 2
+                py = p1[1] + uy * f * L + ny * P["bumper_w"] / 2
+                for m_ in (a, b):
+                    worst = min(worst, circle_clear(px, py, *polar(r, m_), P["duct_od"] / 2))
+        out.append(("bumper bar ↔ duct walls", round(worst, 2), worst >= 0.5))
+    # 7. rib starts clear of stack screw heads
+    s_r = P["stack_pattern"] / 2 * math.sqrt(2) + P["screw_head_d"] / 2
+    out.append(("rib start ↔ stack screw heads", round(P["rib_start"] - s_r, 2), P["rib_start"] - s_r >= 0.5))
+    return [{"check": c, "margin_mm": m, "pass": ok} for c, m, ok in out]
+
+
+# ----------------------------------------------------------------------------
+# CENTER OF GRAVITY
+# ----------------------------------------------------------------------------
+def com(wp):
+    c = cq.Shape.centerOfMass(wp.val())
+    return c.x, c.y, c.z
+
+
+def mass(wp, material):
+    rho = P["rho_petg_cf"] if material == "PETG-CF" else P["rho_tpu"]
+    fill = P["fill_plate"] if material == "PETG-CF" else P["fill_tpu"]
+    return wp.val().Volume() / 1000.0 * rho * fill
+
+
+def cg_items(batt_x):
+    t = P["plate_t"]
+    deck_z = t + P["stack_h"]
+    items = []
+    plate = main_plate(); items.append(("main plate", mass(plate, "PETG-CF"), com(plate)))
+    d = duct(); dm = mass(d, "TPU"); dz = com(d)[2] + t
+    for ang in MOTOR_ANGLES:
+        mx, my = polar(P["r_motor"], ang)
+        items.append((f"duct {ang}", dm, (mx, my, dz)))          # duct COM ~ on its axis
+        items.append((f"motor+prop {ang}", P["motor_g"] + P["prop_g"], (mx, my, t + P["motor_h"] / 2)))
+    items.append(("FC", P["fc_g"], (0, 0, t + 6)))
+    items.append(("Wyvern board", P["wyvern_board_g"], (0, 0, t + 14)))
+    items.append(("camera", P["cam_g"], (P["cam_x"] + 2, 0, t + 2.5 + P["cam_pivot_h"])))
+    cm = camera_mount(10); items.append(("camera mount", mass(cm, "TPU"), (P["cam_x"], 0, t + 8)))
+    fm = flow_mount(); items.append(("flow mount", mass(fm, "TPU"), (P["flow_x"], 0, -3)))
+    items.append(("MTF-01 + LED", P["mtf_g"] + P["led_g"], (P["flow_x"], 0, -4)))
+    items.append(("RX", P["rx_g"], (P["deck_x_rear"] + 14, 0, deck_z - 2)))
+    td = top_deck(); x, y, z = com(td); items.append(("top deck", mass(td, "PETG-CF"), (x, y, z + deck_z)))
+    items.append(("XT30 + lead", P["xt30_lead_g"], (P["deck_x_rear"], 0, deck_z)))
+    items.append(("wiring/screws", P["wiring_misc_g"], (0, 0, t + 3)))
+    items.append(("battery", P["batt_g"], (batt_x, 0, deck_z + P["deck_t"] + 1.6 + P["batt_h"] / 2)))
+    return items
+
+
+def cg_of(items):
+    M = sum(m for _, m, _ in items)
+    return M, tuple(sum(m * c[i] for _, m, c in items) / M for i in range(3))
+
+
+def solve_battery_x():
+    if P["batt_x"] is not None:
+        return P["batt_x"]
+    items = cg_items(0.0)
+    mx = sum(m * c[0] for n, m, c in items if n != "battery")
+    return round(-mx / P["batt_g"], 1)          # CG_x = 0 at the motor centroid
+
+
+def camera_top_z(tilt):
+    t = P["plate_t"]
+    rise = P["cam_base_l"] * math.tan(math.radians(tilt))
+    half = P["cam_w"] / 2
+    a = math.radians(tilt)
+    return t + 2.5 + rise / 2 + P["cam_pivot_h"] + half * (math.cos(a) + math.sin(a))
+
+
+# ----------------------------------------------------------------------------
+# BUILD, EXPORT, REPORT
+# ----------------------------------------------------------------------------
+def export(name, wp, material, qty=1):
+    stl = os.path.join(OUT, f"{name}.stl")
+    cq.exporters.export(wp, stl, tolerance=0.05, angularTolerance=0.1)
+    cq.exporters.export(wp, os.path.join(OUT, f"{name}.step"))
+    vol = wp.val().Volume() / 1000.0
+    rho = P["rho_petg_cf"] if material == "PETG-CF" else P["rho_tpu"]
+    fill = P["fill_plate"] if material == "PETG-CF" else P["fill_tpu"]
+    return {"part": name, "material": material, "qty": qty, "solid_volume_cm3": round(vol, 2),
+            "est_weight_g_each": round(vol * rho * fill, 1)}
+
+
+def assembly():
+    t = P["plate_t"]
+    a = cq.Assembly()
+    a.add(main_plate(), name="plate", color=cq.Color(0.15, 0.15, 0.15))
+    for ang in MOTOR_ANGLES:
+        mx, my = polar(P["r_motor"], ang)
+        a.add(rot(duct(), ang).translate((mx, my, t)), name=f"duct_{ang}", color=cq.Color(0.9, 0.5, 0.1))
+        a.add(cq.Workplane("XY").circle(P["motor_d"] / 2).extrude(P["motor_h"]).translate((mx, my, t)),
+              name=f"motor_{ang}", color=cq.Color(0.6, 0.6, 0.65))
+    a.add(cq.Workplane("XY").rect(P["board_w"], P["board_w"]).extrude(8).translate((0, 0, t + 4)),
+          name="stack_placeholder", color=cq.Color(0.1, 0.4, 0.8))
+    deck_z = t + P["stack_h"]
+    a.add(top_deck().translate((0, 0, deck_z)), name="deck", color=cq.Color(0.2, 0.2, 0.2))
+    a.add(battery_pad().translate((0, 0, deck_z + P["deck_t"])), name="pad", color=cq.Color(0.3, 0.3, 0.3))
+    a.add(cq.Workplane("XY").rect(P["batt_l"], P["batt_w"]).extrude(P["batt_h"])
+          .translate((P["batt_x_solved"], 0, deck_z + P["deck_t"] + 1.6)), name="battery", color=cq.Color(0.85, 0.85, 0.2))
+    a.add(camera_mount(10).translate((P["cam_x"], 0, t)), name="camera_mount", color=cq.Color(0.9, 0.2, 0.2))
+    a.add(flow_mount().translate((P["flow_x"], 0, 0)), name="flow_mount", color=cq.Color(0.2, 0.8, 0.3))
+    return a
+
+
+if __name__ == "__main__":
+    P["batt_x_solved"] = solve_battery_x()
+    rep = [export("main_plate", main_plate(), "PETG-CF"),
+           export("duct", duct(), "TPU", 4),
+           export("top_deck", top_deck(), "PETG-CF"),
+           export("battery_pad", battery_pad(), "TPU"),
+           export("flow_mount", flow_mount(), "TPU")]
+    for tilt in P["cam_tilts"]:
+        rep.append(export(f"camera_mount_tilt{tilt:02d}", camera_mount(tilt), "TPU", 0))
+    coupons = [export("coupon_hole_gauge", coupon_hole_gauge(), "PETG-CF", 0),
+               export("coupon_arm", coupon_arm(), "PETG-CF", 0),
+               export("coupon_duct_ring", coupon_duct_ring(), "TPU", 0)]
+
+    asm = assembly()
+    asm.export(os.path.join(OUT, "assembly.step"))
+    cq.exporters.export(cq.Workplane().add(asm.toCompound()), os.path.join(OUT, "assembly.stl"), tolerance=0.1)
+
+    cam_g = next(x["est_weight_g_each"] for x in rep if x["part"].startswith("camera_mount_tilt10"))
+    frame_g = sum(x["est_weight_g_each"] * x["qty"] for x in rep) + cam_g
+    electronics_g = 4 * (P["motor_g"] + P["prop_g"]) + 10 + 2.2 + 4.5 + 16 + 1 + 12  # FC, RX, MTF, Wyvern, LED, wiring/screws
+    items = cg_items(P["batt_x_solved"])
+    M, (cgx, cgy, cgz) = cg_of(items)
+    batt_front = P["batt_x_solved"] + P["batt_l"] / 2
+    batt_bottom = P["plate_t"] + P["stack_h"] + P["deck_t"] + 1.6
+    cam_front_start = P["cam_x"] - P["cam_base_l"] / 2
+    cg_checks = [{"check": "CG on motor centroid (X)", "margin_mm": round(P["cg_tolerance_mm"] - abs(cgx), 2),
+                  "pass": abs(cgx) <= P["cg_tolerance_mm"]},
+                 {"check": "CG lateral (Y)", "margin_mm": round(P["cg_tolerance_mm"] - abs(cgy), 2),
+                  "pass": abs(cgy) <= P["cg_tolerance_mm"]}]
+    # battery footprint vs prop disks: planar clearance, else vertical gap to prop plane
+    prop_top = P["plate_t"] + P["motor_h"] + 5.5
+    worst = min(circle_clear(x, y, *polar(P["r_motor"], a), P["prop_d"] / 2)
+                for a in MOTOR_ANGLES
+                for x in (batt_front, P["batt_x_solved"] - P["batt_l"] / 2) for y in (P["batt_w"] / 2, -P["batt_w"] / 2))
+    vgap = batt_bottom - prop_top
+    cg_checks.append({"check": "battery ↔ props (planar, else vertical gap)", "margin_mm": round(max(worst, vgap), 2),
+                      "pass": worst >= 1.0 or vgap >= 3.0})
+    for tilt in P["cam_tilts"]:
+        over = batt_front > cam_front_start
+        gap = batt_bottom - camera_top_z(tilt) if over else 99
+        cg_checks.append({"check": f"battery ↔ camera top ({tilt}° mount)", "margin_mm": round(gap, 2),
+                          "pass": gap >= 1.0})
+    summary = {
+        "version": VERSION,
+        "cg": {"battery_x_center_mm": P["batt_x_solved"],
+               "battery_rear_end_x_mm": round(P["batt_x_solved"] - P["batt_l"] / 2, 1),
+               "cg_mm": [round(cgx, 2), round(cgy, 2), round(cgz, 2)],
+               "cg_height_above_plate_top_mm": round(cgz - P["plate_t"], 1),
+               "model_total_g": round(M, 1)},
+        "derived": {k: P[k] for k in ("duct_id", "duct_od", "r_motor", "wheelbase", "adjacent_motor_spacing")},
+        "arm_analysis": [arm_analysis(3.5, 10, 0, 0, "v0.1 (3.5mm plate, 10mm arm, no rib)"),
+                         arm_analysis(4.0, P["arm_w"], 0, 0, "thicker plate only (4mm, 12mm arm)"),
+                         arm_analysis(4.0, P["arm_w"], P["rib_w"], P["rib_h"], "v0.2-0.3 (4mm plate, 12mm arm, 3x8 rib)"),
+                         arm_analysis(P["plate_t"], P["arm_w"], P["rib_w"], P["rib_h"],
+                                      f"v{VERSION} ({P['plate_t']}mm plate, {P['arm_w']}mm arm, {P['rib_w']}x{P['rib_h']} rib)")],
+        "checks": checks() + cg_checks,
+        "parts": rep, "coupons": coupons,
+        "est_printed_frame_g": round(frame_g, 1),
+        "est_takeoff_weight_g": round(frame_g + electronics_g + P["batt_g"], 1),
+    }
+    with open(os.path.join(OUT, "report.json"), "w") as f:
+        json.dump(summary, f, indent=2)
+    print(json.dumps(summary, indent=2))
+    failed = [c for c in summary["checks"] if not c["pass"]]
+    print("\nCHECKS:", "ALL PASS" if not failed else f"{len(failed)} FAILED -> {[c['check'] for c in failed]}")
