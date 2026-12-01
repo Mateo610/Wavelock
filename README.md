@@ -18,7 +18,7 @@
 
 | Capability | How |
 |---|---|
-| ✋ **Gesture control** | Laptop webcam + MediaPipe Hands → takeoff, land, hold, move, turn |
+| ✋ **Gesture control** | Laptop webcam + MediaPipe Hands → takeoff, land, hold, move, turn — [gesture guide](docs/GESTURES.md) |
 | 🎙️ **Voice commands** | Push-to-talk → Whisper → grammar parser, with a local LLM for free-form phrasing ("scoot a bit to your left") |
 | 🧑 **"Go to Andy"** | Enroll a person from a photo; the drone searches the room, recognizes them, approaches and orbits at a safe distance |
 | 🚶 **Follow me / follow person X** | Person detection + tracking on the drone's HD video → velocity commands |
@@ -125,7 +125,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 43 unit tests (arbiter + station); SITL scenarios skip
+   uv run pytest              # 75 unit tests (arbiter, station, gestures); SITL scenarios skip
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -133,7 +133,12 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    uv run python -m ground.cli --url tcp:127.0.0.1:5760
    ```
    Takeoff → 0.5 m square on "voice" commands → the arbiter refusing a 5 m dash, a ceiling breach and a low-confidence gesture → land.
-4. Run the end-to-end scenarios (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe):
+   Fly it with gestures instead (scripted hands, no webcam needed):
+   ```bash
+   uv run python -m ground.gesture.replay --demo --url tcp:127.0.0.1:5760
+   ```
+   With a webcam: `uv sync --extra vision` then `uv run python -m ground.gesture.live --url tcp:127.0.0.1:5760` ([gesture guide](docs/GESTURES.md)).
+4. Run the end-to-end scenarios (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, full gesture flight):
    ```bash
    WAVELOCK_SITL=tcp:127.0.0.1:5760 uv run pytest -m sitl -s
    ```
@@ -175,7 +180,9 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 - [x] Parametric frame v0.4 (analysis + fit checks)
 - [ ] Test prints + measurements → frame v0.5
 - [x] SITL: MAVLink link + safety arbiter, 5 end-to-end scenarios passing (ArduPilot 4.7.3)
-- [ ] SITL: gesture + voice in simulation
+- [x] Gesture control: classifier + engine, full gesture flight in SITL
+- [ ] Gesture control with a real webcam (record sessions → regression tests)
+- [ ] Voice + LLM/MCP in simulation
 - [ ] Assembly, bring-up, first hover, vibration tuning
 - [ ] Gesture + voice on hardware
 - [ ] Follow me / "go to Andy" on hardware
