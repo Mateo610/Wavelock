@@ -1,0 +1,40 @@
+# Wavelock indoor SITL — no GPS, no compass, optical flow + rangefinder.
+# Mirrors firmware/params/baseline (real drone) as closely as SITL allows.
+# Parameter names checked against ArduPilot Copter-4.7.3 source.
+
+# --- Simulated sensors ---
+SIM_GPS1_ENABLE 0
+GPS1_TYPE 0
+SIM_FLOW_ENABLE 1
+FLOW_TYPE 10              # SITL flow (real drone: 5 = MAVLink / MTF-01)
+RNGFND1_TYPE 100          # SITL rangefinder (real drone: 10 = MAVLink / MTF-01)
+RNGFND1_ORIENT 25         # down
+RNGFND1_MIN 0.05          # metres (4.7 units)
+RNGFND1_MAX 8.0
+SIM_TERRAIN 0
+
+# --- EKF3: velocity from flow, height from rangefinder ---
+EK3_SRC1_POSXY 0
+EK3_SRC1_VELXY 5
+EK3_SRC1_POSZ 2
+EK3_SRC1_VELZ 0
+
+# --- Failsafes: everything LANDS indoors ---
+FS_THR_ENABLE 3           # RC loss -> Land
+FS_GCS_ENABLE 5           # ground-station (laptop) loss -> Land
+FS_GCS_TIMEOUT 3          # seconds
+FS_OPTIONS 16             # bit4: continue in pilot-controlled modes on GCS loss
+FS_EKF_ACTION 1           # Land
+BATT_FS_LOW_ACT 1         # Land
+
+# --- Altitude ceiling fence (horizontal box is enforced by the ground arbiter) ---
+FENCE_ENABLE 1
+FENCE_TYPE 1              # max altitude only
+FENCE_ALT_MAX 2.5
+FENCE_ACTION 2            # Always Land
+
+# --- Gentle indoor limits (4.7 names/units: m/s, deg) ---
+LOIT_SPEED_MS 0.5
+WPNAV_SPD 0.5
+PILOT_SPD_UP 0.5
+ATC_ANGLE_MAX 20

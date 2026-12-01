@@ -111,24 +111,11 @@ cd ArduCopter && sim_vehicle.py -v ArduCopter --console --map -w
 ✅ Quad arms and takes off in GUIDED from the MAVProxy console (`mode guided`, `arm throttle`, `takeoff 1`).
 
 ### 3.2 Make SITL behave like our drone (no GPS, flow + rangefinder) `[T 1.3]`
-Create `sim/sitl_indoor.parm` and load with `sim_vehicle.py ... --add-param-file=../../drone/sim/sitl_indoor.parm`.
+Use the repo's `sim/sitl_indoor.parm` (names verified against Copter-4.7.3) and start SITL with:
+```bash
+ARDUPILOT=~/ardupilot sim/run_sitl.sh        # MAVLink on tcp:127.0.0.1:5760
 ```
-# Sim sensors  ⚠️ names vary by ArduPilot version — check SIM_* docs
-SIM_FLOW_ENABLE 1
-FLOW_TYPE 10          # SITL optical flow
-RNGFND1_TYPE 100      # SITL rangefinder
-RNGFND1_ORIENT 25
-SIM_GPS1_ENABLE 0     # (older versions: SIM_GPS_DISABLE 1)
-GPS1_TYPE 0           # (older: GPS_TYPE 0)
-COMPASS_ENABLE 0
-# EKF sources (same as real drone)
-EK3_SRC1_POSXY 0
-EK3_SRC1_VELXY 5
-EK3_SRC1_POSZ 2
-EK3_SRC1_VELZ 0
-EK3_SRC1_YAW 0        # ⚠️ no compass; confirm best choice for your version
-ARMING_CHECK ...      # relax GPS/compass checks only as needed; document what you disabled
-```
+Note from ArduPilot's own optical-flow autotests: the EKF needs flow healthy before position modes work; if GUIDED takeoff is refused on the ground, take off in ALT_HOLD and switch to GUIDED/LOITER in the air.
 - Set the EKF origin from the ground stack (see §4.3) — same code path as the real drone.
 ✅ With GPS off, the sim drone holds LOITER and accepts GUIDED moves after the origin is set.
 
@@ -375,7 +362,7 @@ SERIAL<flow>_OPTIONS 1024
 FLOW_TYPE 5
 RNGFND1_TYPE 10
 RNGFND1_ORIENT 25
-RNGFND1_MAX ...          # ~4–8 m (units differ by version)
+RNGFND1_MAX 8.0          # metres in 4.7
 FLOW_ORIENT_YAW 0        # 🔒 confirm with the flow-vs-attitude check (§9.5)
 
 # EKF3 sources
@@ -391,24 +378,23 @@ SERIAL<rx>_BAUD 460
 # + RC-override / SYSID settings per ExpressLRS MAVLink docs ⚠️
 
 # Failsafes — everything LANDS, nothing RTLs indoors 🔒
-FS_THR_ENABLE 3          # RC loss → Land ⚠️ confirm value meaning for your version
-FS_GCS_ENABLE 5          # GCS (laptop) loss → Land ⚠️ confirm
+FS_THR_ENABLE 3          # RC loss → Land (verified 4.7.3)
+FS_GCS_ENABLE 5          # GCS (laptop) loss → Land (verified 4.7.3)
 FS_GCS_TIMEOUT 3
-FS_OPTIONS <bit: continue in pilot-controlled modes on GCS failsafe>   # so manual flying without the laptop is OK
+FS_OPTIONS 16            # bit 4: continue in pilot-controlled modes on GCS failsafe (verified 4.7.3)
 FS_EKF_ACTION 1          # Land
 
 # Fence: altitude ceiling only
 FENCE_ENABLE 1
 FENCE_TYPE 1             # max altitude
 FENCE_ALT_MAX 2.5
-FENCE_ACTION 2           # Always Land ⚠️ confirm enum
+FENCE_ACTION 2           # Always Land (verified 4.7.3)
 
-# Gentle indoor limits
-LOIT_SPEED 50            # cm/s
-WPNAV_SPEED 50
-PILOT_SPEED_UP 50
-ANGLE_MAX 2000           # 20°
-RTL_ALT ...              # irrelevant if no RTL is ever used, but set low anyway (e.g., 150 cm)
+# Gentle indoor limits (ArduPilot 4.7 names — m/s and degrees; verified against Copter-4.7.3 source)
+LOIT_SPEED_MS 0.5        # (pre-4.7: LOIT_SPEED in cm/s)
+WPNAV_SPD 0.5            # (pre-4.7: WPNAV_SPEED in cm/s)
+PILOT_SPD_UP 0.5         # (pre-4.7: PILOT_SPEED_UP)
+ATC_ANGLE_MAX 20         # degrees (pre-4.7: ANGLE_MAX in centidegrees)
 
 # Harmonic notch (after first hover, §10.2)
 INS_HNTCH_ENABLE 1

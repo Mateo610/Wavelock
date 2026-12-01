@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Logs & large raw data
+*.bin
+*.BIN
+*.tlog
+*.ulg
+media/raw/
+logs/
+
+# Face data — NEVER commit (privacy)
+ground/follow/gallery/
+
+# Secrets / keys (wfb-ng pairing keys, API keys)
+*.key
+.env
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

@@ -116,17 +116,29 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 
 ## Getting started (simulation — no hardware needed)
 
-1. Install ArduPilot SITL (Ubuntu): see [`docs/BUILD_GUIDE.md` §3](docs/BUILD_GUIDE.md#3-phase-b--simulation-sitl-with-no-gps).
-2. Run the indoor (no-GPS, optical-flow) SITL config:
+1. Build ArduPilot SITL once (Ubuntu; ~10 min):
    ```bash
-   sim_vehicle.py -v ArduCopter --console --map --add-param-file=sim/sitl_indoor.parm
+   git clone --depth 1 --branch Copter-4.7.3 --recurse-submodules --shallow-submodules https://github.com/ArduPilot/ardupilot.git ~/ardupilot
+   cd ~/ardupilot && Tools/environment_install/install-prereqs-ubuntu.sh -y && . ~/.profile
+   ./waf configure --board sitl && ./waf copter
    ```
-3. Set up the ground stack:
+2. Install the ground stack and run the unit tests:
    ```bash
-   uv sync
-   uv run pytest
+   uv sync --extra dev        # or: pip install -e ".[dev]"
+   uv run pytest              # 43 unit tests (arbiter + station); SITL scenarios skip
    ```
-*(Ground modules are being built now — this section will grow as they land.)*
+3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
+   ```bash
+   ARDUPILOT=~/ardupilot sim/run_sitl.sh &          # MAVLink on tcp:127.0.0.1:5760
+   uv run python -m ground.cli --url tcp:127.0.0.1:5760
+   ```
+   Takeoff → 0.5 m square on "voice" commands → the arbiter refusing a 5 m dash, a ceiling breach and a low-confidence gesture → land.
+4. Run the end-to-end scenarios (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe):
+   ```bash
+   WAVELOCK_SITL=tcp:127.0.0.1:5760 uv run pytest -m sitl -s
+   ```
+
+Why takeoff climbs in ALT_HOLD first: [`docs/decisions/0001-flow-only-takeoff.md`](docs/decisions/0001-flow-only-takeoff.md).
 
 ---
 
@@ -162,7 +174,8 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 - [x] Architecture, parts, and safety design
 - [x] Parametric frame v0.4 (analysis + fit checks)
 - [ ] Test prints + measurements → frame v0.5
-- [ ] SITL: link + arbiter + gesture + voice in simulation
+- [x] SITL: MAVLink link + safety arbiter, 5 end-to-end scenarios passing (ArduPilot 4.7.3)
+- [ ] SITL: gesture + voice in simulation
 - [ ] Assembly, bring-up, first hover, vibration tuning
 - [ ] Gesture + voice on hardware
 - [ ] Follow me / "go to Andy" on hardware
