@@ -19,10 +19,10 @@
 | Capability | How |
 |---|---|
 | ✋ **Gesture control** | Laptop webcam + MediaPipe Hands → takeoff, land, hold, move, turn — [gesture guide](docs/GESTURES.md) |
-| 🎙️ **Voice commands** | Push-to-talk → Whisper → grammar parser, with a local LLM for free-form phrasing ("scoot a bit to your left") |
+| 🎙️ **Voice commands** | Push-to-talk → Whisper → grammar parser, with a local LLM for free-form phrasing ("scoot a bit to your left"). See the [voice guide](docs/VOICE.md) |
 | 🧑 **"Go to Andy"** | Enroll a person from a photo; the drone searches the room, recognizes them, approaches and orbits at a safe distance |
 | 🚶 **Follow me / follow person X** | Person detection + tracking on the drone's HD video → velocity commands |
-| 🤖 **LLM tools via MCP** | The drone is exposed as MCP tools (takeoff, move, follow, status…) — every call goes through the safety layer |
+| 🤖 **LLM tools via MCP** | The drone is exposed as MCP tools (move, turn, land, follow, status…). Every call goes through the safety layer, and an LLM can't confirm its own takeoff |
 | 🛡️ **Safety arbiter** | Whitelist, speed/step limits, indoor safety box, flow-quality gate, confidence thresholds; the radio kill switch always wins |
 | 🏠 **GPS-free indoor hover** | Optical flow + rangefinder (ArduPilot EKF3) — works in ordinary homes, not just on a mat |
 
@@ -125,7 +125,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 75 unit tests (arbiter, station, gestures); SITL scenarios skip
+   uv run pytest              # 133 unit tests (arbiter, station, gestures, voice, MCP); SITL scenarios skip
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -138,7 +138,12 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    uv run python -m ground.gesture.replay --demo --url tcp:127.0.0.1:5760
    ```
    With a webcam: `uv sync --extra vision` then `uv run python -m ground.gesture.live --url tcp:127.0.0.1:5760` ([gesture guide](docs/GESTURES.md)).
-4. Run the end-to-end scenarios (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, full gesture flight):
+   By voice (type instead of speaking with `--text`) or through MCP ([voice + MCP guide](docs/VOICE.md)):
+   ```bash
+   uv run python -m ground.voice.live --text --url tcp:127.0.0.1:5760
+   uv run python -m ground.mcp_server --url tcp:127.0.0.1:5760
+   ```
+4. Run the 7 end-to-end scenarios (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight):
    ```bash
    WAVELOCK_SITL=tcp:127.0.0.1:5760 uv run pytest -m sitl -s
    ```
@@ -182,7 +187,8 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 - [x] SITL: MAVLink link + safety arbiter, 5 end-to-end scenarios passing (ArduPilot 4.7.3)
 - [x] Gesture control: classifier + engine, full gesture flight in SITL
 - [ ] Gesture control with a real webcam (record sessions → regression tests)
-- [ ] Voice + LLM/MCP in simulation
+- [x] Voice (grammar + LLM tier) and MCP tools, flown in SITL
+- [ ] Voice with a real mic + Whisper/Ollama on Pablo
 - [ ] Assembly, bring-up, first hover, vibration tuning
 - [ ] Gesture + voice on hardware
 - [ ] Follow me / "go to Andy" on hardware
