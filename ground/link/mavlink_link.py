@@ -1,0 +1,264 @@
+"""MAVLink link to ArduPilot — the same code talks to SITL and to the real drone.
+
+Only the connection string changes:
+    SITL:        "udpin:0.0.0.0:14550"  (or "tcp:127.0.0.1:5760")
+    Real drone:  "udpin:0.0.0.0:14550"  via the RadioMaster Pocket's ELRS backpack Wi-Fi
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import threading
+import time
+
+from pymavlink import mavutil
+
+from ground.arbiter.models import VehicleState
+
+log = logging.getLogger(__name__)
+M = mavutil.mavlink
+
+# SET_POSITION_TARGET_LOCAL_NED type masks (bit set = field ignored)
+MASK_POSITION_ONLY = (
+    M.POSITION_TARGET_TYPEMASK_VX_IGNORE | M.POSITION_TARGET_TYPEMASK_VY_IGNORE
+    | M.POSITION_TARGET_TYPEMASK_VZ_IGNORE | M.POSITION_TARGET_TYPEMASK_AX_IGNORE
+    | M.POSITION_TARGET_TYPEMASK_AY_IGNORE | M.POSITION_TARGET_TYPEMASK_AZ_IGNORE
+    | M.POSITION_TARGET_TYPEMASK_YAW_IGNORE | M.POSITION_TARGET_TYPEMASK_YAW_RATE_IGNORE
+)
+MASK_VELOCITY_YAWRATE = (
+    M.POSITION_TARGET_TYPEMASK_X_IGNORE | M.POSITION_TARGET_TYPEMASK_Y_IGNORE
+    | M.POSITION_TARGET_TYPEMASK_Z_IGNORE | M.POSITION_TARGET_TYPEMASK_AX_IGNORE
+    | M.POSITION_TARGET_TYPEMASK_AY_IGNORE | M.POSITION_TARGET_TYPEMASK_AZ_IGNORE
+    | M.POSITION_TARGET_TYPEMASK_YAW_IGNORE
+)
+
+STREAMS_HZ = {
+    M.MAVLINK_MSG_ID_LOCAL_POSITION_NED: 10,
+    M.MAVLINK_MSG_ID_ATTITUDE: 10,
+    M.MAVLINK_MSG_ID_OPTICAL_FLOW: 10,
+    M.MAVLINK_MSG_ID_DISTANCE_SENSOR: 10,
+    M.MAVLINK_MSG_ID_SYS_STATUS: 2,
+}
+
+
+class MavLink:
+    def __init__(self, url: str, flow_quality_min: int = 50, rangefinder_range=(0.05, 8.0),
+                 origin_latlon=(40.0, -75.0)):
+        self.url = url
+        self.flow_quality_min = flow_quality_min
+        self.rf_min, self.rf_max = rangefinder_range
+        self.origin_latlon = origin_latlon      # dummy origin; any valid non-zero location works indoors
+        self.state = VehicleState()
+        self._lock = threading.Lock()           # guards self.state
+        self._send_lock = threading.Lock()
+        self._stop = threading.Event()
+        self.conn = None
+        self.statustext: list[str] = []
+
+    # ------------------------------------------------------------ lifecycle
+    def connect(self, timeout: float = 30.0) -> None:
+        self.conn = mavutil.mavlink_connection(self.url, source_system=255, source_component=190)
+        hb = self.conn.wait_heartbeat(timeout=timeout)
+        if hb is None:
+            raise TimeoutError(f"no heartbeat from {self.url}")
+        log.info("connected: sys %s comp %s", self.conn.target_system, self.conn.target_component)
+        threading.Thread(target=self._rx_loop, daemon=True).start()
+        threading.Thread(target=self._gcs_heartbeat_loop, daemon=True).start()
+        for msg_id, hz in STREAMS_HZ.items():
+            self._command_long(M.MAV_CMD_SET_MESSAGE_INTERVAL, msg_id, 1e6 / hz)
+
+    def close(self) -> None:
+        self._stop.set()
+        if self.conn:
+            self.conn.close()
+
+    def snapshot(self) -> VehicleState:
+        with self._lock:
+            return self.state.model_copy()
+
+    # ------------------------------------------------------------ background loops
+    def _gcs_heartbeat_loop(self) -> None:
+        """2 Hz ground heartbeat. If this stops (laptop crash), ArduPilot's GCS failsafe lands the drone."""
+        while not self._stop.is_set():
+            with self._send_lock:
+                self.conn.mav.heartbeat_send(M.MAV_TYPE_GCS, M.MAV_AUTOPILOT_INVALID, 0, 0, 0)
+            time.sleep(0.5)
+
+    def stop_heartbeat(self) -> None:
+        """Test hook: simulate the laptop dying."""
+        self._stop.set()
+
+    def _rx_loop(self) -> None:
+        while True:
+            try:
+                msg = self.conn.recv_match(blocking=True, timeout=0.5)
+            except Exception as e:  # noqa: BLE001 — keep the link alive on garbage
+                log.warning("rx error: %s", e)
+                continue
+            if msg is None:
+                continue
+            self._handle(msg)
+
+    def _handle(self, msg) -> None:
+        t = msg.get_type()
+        now = time.monotonic()
+        with self._lock:
+            s = self.state
+            if t == "HEARTBEAT" and msg.get_srcSystem() == self.conn.target_system \
+                    and msg.type != M.MAV_TYPE_GCS:
+                s.last_heartbeat_t = now
+                s.armed = bool(msg.base_mode & M.MAV_MODE_FLAG_SAFETY_ARMED)
+                s.mode = mavutil.mode_string_v10(msg)
+            elif t == "LOCAL_POSITION_NED":
+                s.x, s.y, s.z = msg.x, msg.y, msg.z
+            elif t == "ATTITUDE":
+                s.yaw_deg = math.degrees(msg.yaw)
+            elif t == "OPTICAL_FLOW":
+                s.flow_quality = int(msg.quality)
+            elif t in ("DISTANCE_SENSOR",):
+                d = msg.current_distance / 100.0
+                s.rangefinder_m = d
+                s.rangefinder_ok = self.rf_min <= d <= self.rf_max
+            elif t == "GPS_GLOBAL_ORIGIN":
+                s.origin_set = True
+            elif t == "STATUSTEXT":
+                self.statustext.append(msg.text)
+                log.info("FC: %s", msg.text)
+            # flow stability window (used by the arbiter's flow gate)
+            good = s.flow_quality >= self.flow_quality_min and s.rangefinder_ok
+            if good and s.flow_ok_since is None:
+                s.flow_ok_since = now
+            elif not good:
+                s.flow_ok_since = None
+
+    # ------------------------------------------------------------ low-level sends
+    def _command_long(self, cmd, p1=0, p2=0, p3=0, p4=0, p5=0, p6=0, p7=0) -> None:
+        with self._send_lock:
+            self.conn.mav.command_long_send(self.conn.target_system, self.conn.target_component,
+                                            cmd, 0, p1, p2, p3, p4, p5, p6, p7)
+
+    def _position_target(self, mask, frame, x=0, y=0, z=0, vx=0, vy=0, vz=0, yaw_rate=0) -> None:
+        with self._send_lock:
+            self.conn.mav.set_position_target_local_ned_send(
+                0, self.conn.target_system, self.conn.target_component, frame, mask,
+                x, y, z, vx, vy, vz, 0, 0, 0, 0, math.radians(yaw_rate))
+
+    # ------------------------------------------------------------ vehicle actions
+    def set_origin(self) -> None:
+        """Required with no GPS: give the EKF an origin, then make home = here."""
+        lat, lon = self.origin_latlon
+        with self._send_lock:
+            self.conn.mav.set_gps_global_origin_send(self.conn.target_system, int(lat * 1e7),
+                                                     int(lon * 1e7), 0)
+        time.sleep(0.5)
+        self._command_long(M.MAV_CMD_DO_SET_HOME, 1)
+        self._command_long(M.MAV_CMD_REQUEST_MESSAGE, M.MAVLINK_MSG_ID_GPS_GLOBAL_ORIGIN)
+
+    def ensure_origin(self, timeout: float = 60.0) -> bool:
+        """Retry set_origin until the vehicle confirms GPS_GLOBAL_ORIGIN (EKF ignores it until aligned)."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            self.set_origin()
+            if self.wait_for(lambda s: s.origin_set, 3):
+                return True
+        return False
+
+    def set_mode(self, name: str) -> None:
+        mapping = self.conn.mode_mapping()
+        if name not in mapping:
+            raise ValueError(f"unknown mode {name}")
+        with self._send_lock:
+            self.conn.set_mode(mapping[name])
+
+    def arm(self) -> None:
+        self._command_long(M.MAV_CMD_COMPONENT_ARM_DISARM, 1)
+
+    def disarm(self, force: bool = False) -> None:
+        self._command_long(M.MAV_CMD_COMPONENT_ARM_DISARM, 0, 21196 if force else 0)
+
+    def takeoff(self, alt: float) -> None:
+        self._command_long(M.MAV_CMD_NAV_TAKEOFF, p7=alt)
+
+    def rc_throttle(self, pwm: int) -> None:
+        """RC override on channel 3 only (0 = release to the radio). Refresh faster than RC_OVERRIDE_TIME."""
+        ign = 65535
+        with self._send_lock:
+            self.conn.mav.rc_channels_override_send(self.conn.target_system, self.conn.target_component,
+                                                    ign, ign, pwm, ign, ign, ign, ign, ign)
+
+    def takeoff_assisted(self, alt: float, handover_alt: float = 0.5, climb_pwm: int = 1800,
+                         timeout: float = 30.0) -> tuple[bool, str]:
+        """Flow-only takeoff. ArduPilot refuses to arm in GUIDED without a position estimate
+        ("Need Position Estimate") and flow can't give one on the ground, so:
+        ALT_HOLD arm -> climb on RC-override throttle -> GUIDED once flow is healthy -> climb to alt.
+
+        SITL-verified. On the real drone, use the pilot-assisted version first (pilot climbs in ALT_HOLD on
+        the radio and flips to GUIDED); validate this automatic path on hardware before relying on it.
+        """
+        def pump(pwm, secs):
+            end = time.monotonic() + secs
+            while time.monotonic() < end:
+                self.rc_throttle(pwm)
+                time.sleep(0.1)
+
+        self.set_mode("ALT_HOLD")
+        if not self.wait_for(lambda s: s.mode == "ALT_HOLD", 3):
+            return False, "could not enter ALT_HOLD"
+        pump(1000, 1.0)                                   # throttle low to arm
+        self.arm()
+        if not self.wait_for(lambda s: s.armed, 5):
+            self.rc_throttle(0)
+            return False, f"arm refused: {self.statustext[-2:]}"
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            s = self.snapshot()
+            if s.alt >= handover_alt and s.rangefinder_ok and s.flow_ok_since is not None:
+                break
+            self.rc_throttle(climb_pwm)
+            time.sleep(0.1)
+        else:
+            pump(1500, 0.5)
+            self.land()
+            self.rc_throttle(0)
+            return False, "climb timeout (flow/rangefinder never healthy) — landing"
+        pump(1500, 0.5)                                   # hold altitude
+        self.set_mode("GUIDED")
+        end = time.monotonic() + 3
+        while time.monotonic() < end and self.snapshot().mode != "GUIDED":
+            self.rc_throttle(1500)
+            time.sleep(0.1)
+        self.rc_throttle(0)                               # hand the throttle back
+        if self.snapshot().mode != "GUIDED":
+            self.land()
+            return False, "GUIDED handover refused — landing"
+        climb = alt - self.snapshot().alt
+        if climb > 0.05:
+            self.move_body(0, 0, -climb)
+        return True, "airborne in GUIDED"
+
+    def land(self) -> None:
+        self.set_mode("LAND")
+
+    def move_body(self, dx: float, dy: float, dz: float) -> None:
+        """Relative move from the current position/heading (fwd, right, down)."""
+        self._position_target(MASK_POSITION_ONLY, M.MAV_FRAME_BODY_OFFSET_NED, dx, dy, dz)
+
+    def velocity_body(self, vx: float, vy: float, vz: float, yaw_rate: float = 0.0) -> None:
+        self._position_target(MASK_VELOCITY_YAWRATE, M.MAV_FRAME_BODY_OFFSET_NED,
+                              vx=vx, vy=vy, vz=vz, yaw_rate=yaw_rate)
+
+    def yaw_relative(self, deg: float, rate_dps: float = 30.0) -> None:
+        self._command_long(M.MAV_CMD_CONDITION_YAW, abs(deg), rate_dps, 1 if deg >= 0 else -1, 1)
+
+    def hold(self) -> None:
+        self.velocity_body(0, 0, 0, 0)
+
+    # ------------------------------------------------------------ waits (for scripts/tests)
+    def wait_for(self, predicate, timeout: float, poll: float = 0.1) -> bool:
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if predicate(self.snapshot()):
+                return True
+            time.sleep(poll)
+        return False
