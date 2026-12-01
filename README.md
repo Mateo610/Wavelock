@@ -188,7 +188,6 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 
 - **Matt Kraus** — [@Mateo610](https://github.com/Mateo610)
 - **Anthony Dayoub** —AnthonyDayoub
-Built together; credit shared equally.
 
 ## License
 
