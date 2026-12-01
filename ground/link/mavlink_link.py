@@ -52,7 +52,8 @@ class MavLink:
         self.state = VehicleState()
         self._lock = threading.Lock()           # guards self.state
         self._send_lock = threading.Lock()
-        self._stop = threading.Event()
+        self._stop = threading.Event()          # stops the GCS heartbeat (and everything on close)
+        self._closed = threading.Event()        # stops the receive loop
         self.conn = None
         self.statustext: list[str] = []
 
@@ -70,6 +71,7 @@ class MavLink:
 
     def close(self) -> None:
         self._stop.set()
+        self._closed.set()
         if self.conn:
             self.conn.close()
 
@@ -90,9 +92,15 @@ class MavLink:
         self._stop.set()
 
     def _rx_loop(self) -> None:
-        while True:
+        while not self._closed.is_set():
             try:
                 msg = self.conn.recv_match(blocking=True, timeout=0.5)
+            except OSError as e:
+                if self._closed.is_set():
+                    return
+                log.warning("rx error: %s", e)
+                time.sleep(0.2)
+                continue
             except Exception as e:  # noqa: BLE001 — keep the link alive on garbage
                 log.warning("rx error: %s", e)
                 continue
@@ -120,6 +128,10 @@ class MavLink:
                 d = msg.current_distance / 100.0
                 s.rangefinder_m = d
                 s.rangefinder_ok = self.rf_min <= d <= self.rf_max
+            elif t == "SYS_STATUS":
+                bit = M.MAV_SYS_STATUS_PREARM_CHECK
+                if msg.onboard_control_sensors_present & bit:
+                    s.prearm_ok = bool(msg.onboard_control_sensors_health & bit)
             elif t == "GPS_GLOBAL_ORIGIN":
                 s.origin_set = True
             elif t == "STATUSTEXT":

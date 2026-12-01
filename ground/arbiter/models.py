@@ -48,6 +48,7 @@ class VehicleState(BaseModel):
     rangefinder_m: float | None = None
     rangefinder_ok: bool = False
     origin_set: bool = False
+    prearm_ok: bool | None = None   # from SYS_STATUS pre-arm health bit; None = unknown
     takeoff_xy: tuple[float, float] | None = None   # session-box center (set at takeoff)
 
     @property
