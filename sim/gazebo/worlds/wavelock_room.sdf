@@ -1,0 +1,128 @@
+<?xml version="1.0" ?>
+<!-- Wavelock indoor test room: 8 x 8 m living room, furniture, 3 animated people (Gazebo's official actor
+     meshes from Fuel; downloaded on first run). Drone starts at the origin facing the people (world +Y).
+     World name is used in the camera topic: /world/wavelock_room/... -->
+<sdf version="1.9">
+  <world name="wavelock_room">
+    <physics name="1ms" type="ignore">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.9 0.9 0.9 1</background>
+      <grid>false</grid>
+    </scene>
+
+    <spherical_coordinates>
+      <latitude_deg>40.0</latitude_deg>
+      <longitude_deg>-75.0</longitude_deg>
+      <elevation>0</elevation>
+      <heading_deg>0</heading_deg>
+      <surface_model>EARTH_WGS84</surface_model>
+    </spherical_coordinates>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.7 0.7 0.7 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.3 0.2 -0.9</direction>
+    </light>
+    <light type="point" name="ceiling_light_1">
+      <pose>-1.5 1.5 2.4 0 0 0</pose>
+      <diffuse>0.8 0.8 0.75 1</diffuse>
+      <attenuation><range>8</range><constant>0.6</constant><linear>0.05</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+    <light type="point" name="ceiling_light_2">
+      <pose>1.5 -1.5 2.4 0 0 0</pose>
+      <diffuse>0.8 0.8 0.75 1</diffuse>
+      <attenuation><range>8</range><constant>0.6</constant><linear>0.05</linear><quadratic>0.01</quadratic></attenuation>
+    </light>
+
+    <model name="floor"><static>true</static>
+      <link name="link">
+        <collision name="c"><geometry><plane><normal>0 0 1</normal><size>8.0 8.0</size></plane></geometry></collision>
+        <visual name="v"><geometry><plane><normal>0 0 1</normal><size>8.0 8.0</size></plane></geometry>
+          <material><ambient>0.62 0.50 0.36 1</ambient><diffuse>0.62 0.50 0.36 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <model name="wall_n"><static>true</static><pose>0 4.0 1.3 0 0 0</pose>
+      <link name="link"><collision name='c'><geometry><box><size>8.0 0.1 2.6</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>8.0 0.1 2.6</size></box></geometry>
+          <material><ambient>0.85 0.83 0.78 1</ambient><diffuse>0.85 0.83 0.78 1</diffuse></material></visual>
+      </link></model>
+    <model name="wall_s"><static>true</static><pose>0 -4.0 1.3 0 0 0</pose>
+      <link name="link"><collision name='c'><geometry><box><size>8.0 0.1 2.6</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>8.0 0.1 2.6</size></box></geometry>
+          <material><ambient>0.85 0.83 0.78 1</ambient><diffuse>0.85 0.83 0.78 1</diffuse></material></visual>
+      </link></model>
+    <model name="wall_e"><static>true</static><pose>4.0 0 1.3 0 0 0</pose>
+      <link name="link"><collision name='c'><geometry><box><size>0.1 8.0 2.6</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.1 8.0 2.6</size></box></geometry>
+          <material><ambient>0.80 0.80 0.76 1</ambient><diffuse>0.80 0.80 0.76 1</diffuse></material></visual>
+      </link></model>
+    <model name="wall_w"><static>true</static><pose>-4.0 0 1.3 0 0 0</pose>
+      <link name="link"><collision name='c'><geometry><box><size>0.1 8.0 2.6</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.1 8.0 2.6</size></box></geometry>
+          <material><ambient>0.80 0.80 0.76 1</ambient><diffuse>0.80 0.80 0.76 1</diffuse></material></visual>
+      </link></model>
+
+    <model name="couch"><static>true</static><pose>-2.6 3.2 0.4 0 0 0</pose>
+      <link name="link"><collision name='c'><geometry><box><size>2.0 0.9 0.8</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>2.0 0.9 0.8</size></box></geometry>
+          <material><ambient>0.25 0.35 0.55 1</ambient><diffuse>0.25 0.35 0.55 1</diffuse></material></visual>
+      </link></model>
+    <model name="table"><static>true</static><pose>2.6 -2.6 0.38 0 0 0</pose>
+      <link name="link"><collision name='c'><geometry><box><size>1.2 0.8 0.76</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>1.2 0.8 0.76</size></box></geometry>
+          <material><ambient>0.45 0.30 0.18 1</ambient><diffuse>0.45 0.30 0.18 1</diffuse></material></visual>
+      </link></model>
+    <model name="rug"><static>true</static><pose>0 1.5 0.003 0 0 0</pose>
+      <link name="link">
+        <visual name="v"><geometry><box><size>3.0 2.0 0.006</size></box></geometry>
+          <material><ambient>0.55 0.20 0.20 1</ambient><diffuse>0.55 0.20 0.20 1</diffuse></material></visual>
+      </link></model>
+    <model name="tv_stand"><static>true</static><pose>3.7 1.5 0.3 0 0 0</pose>
+      <link name="link"><collision name='c'><geometry><box><size>0.4 1.6 0.6</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.4 1.6 0.6</size></box></geometry>
+          <material><ambient>0.15 0.15 0.15 1</ambient><diffuse>0.15 0.15 0.15 1</diffuse></material></visual>
+      </link></model>
+
+    <actor name="andy_walking">
+      <skin><filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/walk.dae</filename><scale>1.0</scale></skin>
+      <animation name="walk"><filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/walk.dae</filename><interpolate_x>true</interpolate_x></animation>
+      <script><loop>true</loop><delay_start>0.0</delay_start><auto_start>true</auto_start>
+        <trajectory id="0" type="walk" tension="0.6"><waypoint><time>0.00</time><pose>-1.5 2.4 1.0 0 0 0.000</pose></waypoint><waypoint><time>5.00</time><pose>1.5 2.4 1.0 0 0 0.000</pose></waypoint><waypoint><time>5.50</time><pose>1.5 2.4 1.0 0 0 1.571</pose></waypoint><waypoint><time>7.17</time><pose>1.5 3.4 1.0 0 0 1.571</pose></waypoint><waypoint><time>7.67</time><pose>1.5 3.4 1.0 0 0 3.142</pose></waypoint><waypoint><time>12.67</time><pose>-1.5 3.4 1.0 0 0 3.142</pose></waypoint><waypoint><time>13.17</time><pose>-1.5 3.4 1.0 0 0 -1.571</pose></waypoint><waypoint><time>14.83</time><pose>-1.5 2.4 1.0 0 0 0.000</pose></waypoint></trajectory></script>
+    </actor>
+    <actor name="sam_standing">
+      <skin><filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/talk_b.dae</filename><scale>1.0</scale></skin>
+      <animation name="talk_b"><filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/talk_b.dae</filename><scale>0.055</scale><interpolate_x>true</interpolate_x></animation>
+      <script><loop>true</loop><auto_start>true</auto_start>
+        <trajectory id="0" type="talk_b">
+          <waypoint><time>0</time><pose>2.2 2.2 1.0 0 0 -2.356</pose></waypoint>
+          <waypoint><time>30</time><pose>2.2 2.2 1.0 0 0 -2.356</pose></waypoint>
+        </trajectory></script>
+    </actor>
+    <actor name="jo_walking">
+      <skin><filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/walk.dae</filename><scale>1.0</scale></skin>
+      <animation name="walk"><filename>https://fuel.gazebosim.org/1.0/Mingfei/models/actor/tip/files/meshes/walk.dae</filename><interpolate_x>true</interpolate_x></animation>
+      <script><loop>true</loop><delay_start>3.0</delay_start><auto_start>true</auto_start>
+        <trajectory id="0" type="walk" tension="0.6"><waypoint><time>0.00</time><pose>-3.0 -1.5 1.0 0 0 1.571</pose></waypoint><waypoint><time>5.00</time><pose>-3.0 1.0 1.0 0 0 1.571</pose></waypoint><waypoint><time>5.50</time><pose>-3.0 1.0 1.0 0 0 -1.571</pose></waypoint><waypoint><time>10.50</time><pose>-3.0 -1.5 1.0 0 0 1.571</pose></waypoint></trajectory></script>
+    </actor>
+
+    <include>
+      <uri>model://wavelock_iris</uri>
+      <pose degrees="true">0 0 0.195 0 0 90</pose>
+    </include>
+  </world>
+</sdf>

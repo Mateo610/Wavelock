@@ -103,7 +103,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 │   ├── BUILD_GUIDE.md   # step-by-step build, firmware, params, tests, safety
 │   └── decisions/       # short records of design decisions
 ├── firmware/params/     # ArduPilot parameter files (versioned)
-├── sim/                 # ArduPilot SITL configs + scripted test scenarios
+├── sim/                 # ArduPilot SITL configs; sim/gazebo/ = 3D room with people + drone camera
 ├── ground/              # ground software
 │   ├── link/            # MAVLink wrapper (same code for SITL and the real drone)
 │   ├── arbiter/         # safety core
@@ -125,7 +125,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 133 unit tests (arbiter, station, gestures, voice, MCP); SITL scenarios skip
+   uv run pytest              # 141 unit tests (arbiter, station, gestures, voice, MCP, video); SITL scenarios skip
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -146,6 +146,11 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 4. Run the 7 end-to-end scenarios (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight):
    ```bash
    WAVELOCK_SITL=tcp:127.0.0.1:5760 uv run pytest -m sitl -s
+   ```
+
+5. **3D sim (Gazebo):** a living room with walking people and a forward camera streaming on UDP 5600, running natively on Ubuntu with no Docker. Remote from a Mac over Tailscale + VS Code Remote-SSH + NoMachine. See [`sim/gazebo/README.md`](sim/gazebo/README.md).
+   ```bash
+   bash sim/gazebo/setup_pablo.sh && bash sim/gazebo/run_gazebo_sitl.sh
    ```
 
 Why takeoff climbs in ALT_HOLD first: [`docs/decisions/0001-flow-only-takeoff.md`](docs/decisions/0001-flow-only-takeoff.md).

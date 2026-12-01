@@ -1,0 +1,65 @@
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+from ground.video import sdp_for
+
+ROOT = Path(__file__).resolve().parents[1]
+GZ = ROOT / "sim" / "gazebo"
+
+
+def test_sdp_h264_default():
+    s = sdp_for()
+    assert "m=video 5600 RTP/AVP 96" in s
+    assert "a=rtpmap:96 H264/90000" in s
+
+
+def test_sdp_h265_real_drone():
+    assert "a=rtpmap:97 H265/90000" in sdp_for("h265", payload=97)
+
+
+@pytest.mark.parametrize("kw", [{"codec": "vp8"}, {"port": 0}, {"payload": 12}])
+def test_sdp_rejects_bad_input(kw):
+    with pytest.raises(ValueError):
+        sdp_for(**kw)
+
+
+def test_world_parses_and_has_drone_and_people():
+    world = ET.parse(GZ / "worlds" / "wavelock_room.sdf").getroot().find("world")
+    assert world.get("name") == "wavelock_room"
+    assert [i.findtext("uri") for i in world.findall("include")] == ["model://wavelock_iris"]
+    assert len(world.findall("actor")) == 3
+    names = {m.get("name") for m in world.findall("model")}
+    assert {"floor", "wall_n", "wall_s", "wall_e", "wall_w", "couch"} <= names
+
+
+def test_actors_stand_inside_the_room():
+    world = ET.parse(GZ / "worlds" / "wavelock_room.sdf").getroot().find("world")
+    for actor in world.findall("actor"):
+        for pose in actor.iter("pose"):
+            x, y = map(float, pose.text.split()[:2])
+            assert abs(x) < 3.9 and abs(y) < 3.9, (actor.get("name"), x, y)
+
+
+APG = Path.home() / "ardupilot_gazebo"
+
+
+@pytest.mark.skipif(not (APG / "models" / "iris_with_gimbal" / "model.sdf").exists(),
+                    reason="needs a clone of ArduPilot/ardupilot_gazebo in ~")
+def test_make_model_removes_gimbal_and_adds_camera():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("make_model", GZ / "make_model.py")
+    mm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mm)
+    tree = mm.build(APG / "models" / "iris_with_gimbal" / "model.sdf", udp_host="100.64.0.2")
+    xml = ET.tostring(tree.getroot(), encoding="unicode")
+    assert "gimbal" not in xml
+    model = tree.getroot().find("model")
+    ap = next(p for p in model.findall("plugin") if p.get("name") == "ArduPilotPlugin")
+    assert sorted(c.get("channel") for c in ap.findall("control")) == ["0", "1", "2", "3"]
+    cam = model.find("link[@name='fpv_camera_link']")
+    assert cam.find("sensor").get("type") == "camera"
+    assert cam.findtext(".//udp_host") == "100.64.0.2"
+    assert cam.findtext(".//udp_port") == "5600"

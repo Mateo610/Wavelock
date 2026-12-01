@@ -24,3 +24,4 @@ ground/follow/gallery/
 .DS_Store
 .vscode/
 .idea/
+sim/gazebo/models/wavelock_iris/
