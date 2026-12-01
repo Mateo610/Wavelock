@@ -79,6 +79,8 @@ class Arbiter:
                 return reject("confirm: arm/takeoff needs a confirmation step")
             if state.rangefinder_m is None:
                 return reject("sensors: no rangefinder data")
+            if state.prearm_ok is False:
+                return reject("mode: pre-arm checks failing — drone not ready to arm")
         elif cmd.action in NEEDS_GUIDED_ARMED:
             if not state.armed:
                 return reject("mode: not armed")

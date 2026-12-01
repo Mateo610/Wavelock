@@ -112,6 +112,12 @@ def test_takeoff_needs_rangefinder_data(arb, clock):
     assert not d.accepted and "rangefinder" in d.reason
 
 
+def test_takeoff_blocked_when_prearm_failing(arb, clock):
+    d = arb.evaluate(Command(source="voice", action="arm_takeoff", confirmed=True),
+                     grounded(clock, prearm_ok=False))
+    assert not d.accepted and "pre-arm" in d.reason
+
+
 def test_takeoff_needs_origin(arb, clock):
     d = arb.evaluate(Command(source="voice", action="arm_takeoff", confirmed=True),
                      grounded(clock, origin_set=False))

@@ -12,6 +12,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
+vision = ["mediapipe>=0.10.14", "opencv-python>=4.9"]
 
 [project.scripts]
 wavelock-sim-demo = "ground.cli:main"
