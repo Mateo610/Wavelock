@@ -1,6 +1,6 @@
 # Project: Gesture + Voice Controlled Indoor Drone
 
-> **Status:** Ready to order (v1.4) · **Owners:** Matt + Partner · **Last updated:** 2026-11-30
+> **Status:** Ordering (v1.5, no RC receiver) · **Owners:** Matt + Partner · **Last updated:** 2026-12-04
 > **One-liner:** A sub-250g, mostly 3D-printed indoor drone that holds its position without GPS and takes hand-gesture and voice commands through a safety-checked command layer (optionally an LLM via MCP), developed simulation-first.
 
 ---
@@ -34,20 +34,19 @@
 │                                             ▼           │        │   ├─ EKF3: optical flow + rangefinder│
 │  Phone/mic ─► Voice node (Whisper) ─► Intent parser ─►  │        │   ├─ Modes: STABILIZE / ALT_HOLD / │
 │                         (LLM + tool schema / MCP)       │        │   │         LOITER / GUIDED / LAND  │
-│                                             ▼           │ MAVLink│   └─ Failsafes (RC loss, battery)  │
+│                                             ▼           │ MAVLink│   └─ Failsafes (link loss, battery)│
 │                                   Command Arbiter ──────┼───────►│  MTF-01 flow + ToF sensor (UART)  │
-│                          (whitelist, geofence, rate     │  over  │  ELRS receiver (MAVLink mode)      │
-│                           limits, priority, heartbeat)  │  ELRS  │  OpenIPC cam + VTX (Wyvern) ┐      │
+│                          (whitelist, geofence, rate     │  over  │  OpenIPC cam + VTX (Wyvern) ┐      │
+│                           limits, priority, heartbeat)  │ wfb-ng │   └─ UART ↔ FC (MAVLink)    │      │
 │                                             ▲           │        │                             │      │
-│  Laptop UI: video, telemetry, command log ──┘           │        └─────────────────────────────┼──────┘
-│      ▲                                                  │                                      │ 5.8GHz Wi-Fi
-│      └──── RTL8812AU USB Wi-Fi + wfb-ng ◄──────────────┼──────────────────────────────────────┘
-│                                                         │
-│  Radio (ELRS) ── pilot override: KILL + mode switch ────┼──► always has priority
+│  PS4/PS5 gamepad (manual + KILL) ───────────┤           │        └─────────────────────────────┼──────┘
+│  Laptop UI: video, telemetry, command log ──┘           │                                      │ 5.8GHz Wi-Fi
+│      ▲                                                  │      video down + MAVLink both ways  │
+│      └──── RTL8812AU USB Wi-Fi + wfb-ng (on Pablo) ◄───┼──────────────────────────────────────┘
 └─────────────────────────────────────────────────────────┘
 ```
 
-**Key idea:** the drone itself only runs ArduPilot. Everything smart runs on the ground (laptop; heavy models on Pablo/workstation). The drone only ever receives a small set of checked, rate-limited MAVLink commands in GUIDED mode.
+**Key idea:** the drone itself only runs ArduPilot, and it has **no RC receiver**: one 5.8GHz link (the Wyvern's wfb-ng) carries video down and MAVLink both ways. Manual flying is a PS4/PS5 gamepad on Pablo, sent as MAVLink RC overrides through the same arbiter path; it also has a kill button. If that link drops for 3s, ArduPilot lands on its own. Everything smart runs on the ground (laptop; heavy models on Pablo/workstation). The drone only ever receives a small set of checked, rate-limited MAVLink commands in GUIDED mode.
 
 ### Command flow
 1. **Input:** a gesture or voice command comes in
@@ -69,35 +68,35 @@
 | Follow person X | Point at person | "follow the person in red" / "follow her" |
 | Stop following | Flat palm (hold) | "stop following" |
 | Go to / orbit a named person | — | "go to Andy" / "circle Andy" (identity from a reference photo) |
-| **Emergency** | (radio only) | "abort" → land now |
+| **Emergency** | gamepad kill button / keyboard | "abort" → land now |
 
-Arming always needs a confirmation step. Disarming in flight is **radio only**.
+Arming always needs a confirmation step. Disarming in flight (motor kill) is **gamepad/keyboard only**, never gesture or voice.
 
 ## 4. Hardware design
 
 ### 4.1 Airframe (designed and printed by us)
 - **Class:** 3" ducted whoop, 3S
 - **Frame body:** **PETG-CF** for v1 (no filament drying, cheaper, fast iteration); PA-CF as the v2 upgrade if v1 is too flexible or heavy. Printed on the Elegoo Centauri Carbon 2 (hardened nozzle, enclosed)
-- **Ducts/bumpers:** TPU (survives wall hits)
-- **Canopy, camera mount, flow-sensor mount:** PETG / PETG-CF
+- **Main plate + top deck:** PETG-CF
+- **Ducts/bumpers, camera mount, flow-sensor mount, battery pad:** **TPU 72D** (survives wall hits, soaks up vibration)
 - **Vibration plan:** soft-mount the flight controller (rubber grommets), short thick arms, ArduPilot harmonic notch filter. Log vibration before and after (good writeup content).
-- **CAD:** **Onshape** (browser-based, both of us can edit the same model), designed around parts already in hand: motor bolt pattern, 20×20 or 25.5×25.5 FC mount, battery size, flow sensor facing down with a clear view
+- **CAD:** parametric CadQuery script `cad/drone_frame.py` (v0.4; outputs STL/STEP + a weight/CG/stiffness report). Values marked `MEASURE` (motor bolt pattern, battery size, stack height, prop-plane height) get updated from the real parts before the final print. Onshape stays available for hand edits.
 - **Version plan:** v1 printed → v2 tuned print → (optional) v3 carbon plate cut by a service from our CAD
 
 ### 4.2 Electronics
 | Function | Candidate | Notes |
 |---|---|---|
 | Flight controller + ESC (AIO) | **MicoAir743v2-AIO-35A** | STM32H743 (480MHz, **2MB flash**), dual IMU, baro, 35A 2–6S Bluejay ESC, 7 UARTs, onboard OSD chip (unused with digital; OSD via MAVLink/MSP to the VTX), microSD logging, 25.5×25.5 mount, ~10g. Full ArduPilot feature set + Lua scripting. Reusable model for Drone #2 |
-| RC receiver | **RadioMaster RP1 V2** ELRS 2.4GHz nano (FCC version) | ESP8285 + SX1280, TCXO, 65mm T-antenna, 2.2g. Built-in Wi-Fi for firmware updates. Flash ≥3.5 for MAVLink |
 | Optical flow + rangefinder | **MicoAir MTF-01** | 4.5g, PMW3901 flow + ToF (0.02–8m), MAVLink to ArduPilot, needs >60 lux light, works from 8cm |
-| Motors | **1404 4500–4600KV** (3S) | Better low-throttle control and cooler hover than 1303.5 at ~180g |
-| Props | 3" ducted props (multi-blade) | More blades = quieter, smoother hover |
-| Radio | ELRS handset with **ESP-based** internal module (e.g., RadioMaster Pocket/Boxer class) | MAVLink mode requires ESP-based TX/RX; confirm (Q4) |
+| Motors | **T-Motor F1404 4600KV** (3S) | 9.3g each. Better low-throttle control and cooler hover than 1303.5 |
+| Props | **Gemfan D76** ducted 5-blade, 76mm, 1.5mm T-mount | Frame ducts are drawn around 76mm. More blades = quieter, smoother hover |
+| Command link | **MAVLink over the Wyvern's wfb-ng link** (Wyvern UART ↔ FC UART) | No RC receiver. ⚠️ Bench-test bidirectional MAVLink before first flight |
+| Manual control | **PS4/PS5 controller on Pablo** (USB or Bluetooth) | Sent as MAVLink RC overrides of all four sticks; kill button. Already owned |
 | Camera + VTX (digital) | **EMAX Wyvern Link OpenIPC – 200mW VTX** (incl. IMX415 camera) | 1080p90 / 720p120, ~40ms-class latency, 2–6S input, 25.5×25.5 mount, 13.76g. Stack above FC; needs airflow. Stock 14×14 nano cam with M8×P0.35 lens (swappable); optional 19×19 M12×P0.5 camera |
-| Video to laptop | **RTL8812AU USB Wi-Fi adapter** (confirm chipset in listing) | Linux + patched driver + **wfb-ng** → RTP/UDP stream → GStreamer → OpenCV |
-| Downward LED | Small 5V white LED/COB (~1g) next to the MTF-01 | Keeps flow working in dim rooms; switchable via relay/GPIO |
+| Ground radio | **RTL8812AU USB Wi-Fi adapter** (confirm chipset in listing), plugged into **Pablo** | Linux only (patched driver + **wfb-ng**). Video → RTP/UDP 5600 → `ground/video`; MAVLink ↔ `ground/link` |
+| Downward LED | Small 5V white LED/COB (~1g) next to the MTF-01 | Keeps flow working in dim rooms. v1: always on from the FC 5V pad; later switchable via an FC GPIO + tiny MOSFET module. No perfboard needed |
 | Battery | 3S 650mAh LiPo XT30 (×4) | ~55g each; extra capacity offsets the VTX power draw |
-| Charger | Small balance charger (USB-C or AC/DC) | Needs a LiPo-safe bag |
+| Charger | **ToolkitRC M7AC** (XT30 + XT60, 1–6S) | Charge in a LiPo-safe bag |
 
 ### 4.3 Weight budget (target ≤ 230g, leaving 20g margin)
 | Item | Est. (g) |
@@ -105,7 +104,7 @@ Arming always needs a confirmation step. Disarming in flight is **radio only**.
 | Printed frame + ducts + canopy | 50–60 |
 | Motors ×4 (T-Motor F1404, 9.3g ea w/ cables) | 37 |
 | Props ×4 | 6 |
-| AIO FC/ESC (MicoAir743v2) + ELRS RX | 11 |
+| AIO FC/ESC (MicoAir743v2) | 10 |
 | Wyvern Link VTX + camera + 2 antennas | 16 |
 | MTF-01 | 4.5 |
 | Wiring, screws, grommets, strap | 10 |
@@ -154,17 +153,17 @@ drone/
 - MTF-01: MAVLink protocol on its UART, `FLOW_TYPE=5`, `RNGFND1_TYPE=10`, downward orientation. **Check `FLOW_ORIENT_YAW` first.** If it's wrong, position hold fights itself and the drone can fly away.
 - Starting EKF params: `EK3_SRC1_POSXY=0`, `EK3_SRC1_VELXY=5` (flow), `EK3_SRC1_POSZ=2` (rangefinder; compare with baro=1 + `EK3_RNG_USE_HGT` if flying over furniture makes the height reading jump)
 - Ground script sends `SET_GPS_GLOBAL_ORIGIN` (dummy lat/lon) automatically on the first heartbeat
-- Failsafes: RC loss → LAND, low battery → LAND, EKF failsafe → LAND, **GCS failsafe** (`FS_GCS_ENABLE` → land, short `FS_GCS_TIMEOUT`) so a laptop crash or link drop lands the drone even without the ground watchdog. Use `FS_OPTIONS` so it doesn't trigger while flying manually with no laptop connected.
+- Failsafes: no RC receiver, so `FS_THR_ENABLE=0`; **GCS failsafe is the main one** (`FS_GCS_ENABLE=5` → land, `FS_GCS_TIMEOUT=3`) so a Pablo crash or link drop lands the drone. `FS_OPTIONS=0`: it lands in *every* mode (there are no sticks to fall back on). Low battery → LAND, EKF failsafe → LAND. `LAND_REPOSITION=0` and every RC override sends all four sticks (unset channels read as garbage with no receiver; verified in SITL).
 - Fence: ArduPilot's circular fence has a 30m minimum radius, which is useless indoors. **The arbiter's box is the main boundary**; ArduPilot's `FENCE_ALT_MAX` (2.0–2.5m) is the backup ceiling.
-- ELRS RX on the RC UART (UART6 RX6 per board docs; use a full TX+RX UART for MAVLink mode): flash ELRS ≥3.5 on RX and TX, `SERIALx_PROTOCOL=2`, `SERIALx_BAUD=460`. Final UART map set during wiring.
+- Wyvern Link telemetry UART ↔ a full TX+RX FC UART: `SERIALx_PROTOCOL=2` (MAVLink2), baud to match the Wyvern's telemetry setting (start 115200). wfb-ng carries it to Pablo (UDP 14550). Final UART map set during wiring.
 - MTF-01 on a spare UART (shown as SERIAL1): `SERIAL1_PROTOCOL=1`, `SERIAL1_BAUD=115`, **`SERIAL1_OPTIONS=1024`** (don't forward MAVLink), `FLOW_TYPE=5`, `RNGFND1_TYPE=10`, `RNGFND1_ORIENT=25`. On ArduPilot 4.5+, set the sensor's `mav_id` to 200 in MicoAssistant or it may not be detected.
 - **No RTL anywhere indoors.** RTL climbs to `RTL_ALT` (15m default) and flies to a dummy home. Every failsafe and fence action = LAND (fence: `FENCE_ACTION=2` Always Land, or `4` Brake-or-Land).
 - No compass indoors: `COMPASS_ENABLE=0` and pick an EKF yaw source that doesn't need it; check the yaw-source docs during bring-up
 - Telemetry overlay drawn in the laptop UI (optional: MAVLink/MSP OSD into the Wyvern Link)
-- Pilot switch layout: SW-A arm, SW-B mode (ALT_HOLD / LOITER / GUIDED), SW-C **kill**
+- Gamepad layout (on Pablo): left stick throttle/yaw, right stick pitch/roll (ALT_HOLD), **one dedicated button = motor kill**, one = LAND, one = HOLD. Sent at ≥10 Hz; `RC_OVERRIDE_TIME=1` so a frozen Pablo releases the sticks within 1s and GCS failsafe lands at 3s.
 
 ## 6. Safety model (writeup-worthy)
-1. **Layered authority:** radio pilot > ArduPilot failsafes > arbiter > gesture/voice/LLM
+1. **Layered authority:** gamepad kill / pilot > ArduPilot failsafes > arbiter > gesture/voice/LLM
 2. **Whitelist-only commands:** the LLM can't produce raw MAVLink; it can only call bounded tools
 3. **Bounds:** max step 1.0m, max speed 0.5 m/s indoors, altitude 0.5–2.0m, geofence box
 4. **Confirmation** for arm/takeoff; **no in-air disarm** except from the radio
@@ -195,11 +194,11 @@ drone/
 
 | Days | Work | Done when |
 |---|---|---|
-| **1–2** | Parts arrive: weigh everything, print frame v1, flash ArduPilot custom build + ELRS 3.5+ (RX and handset), bind | Board connects to Mission Planner over USB *and* over ELRS MAVLink |
+| **1–2** | Parts arrive: weigh everything, print frame v1, flash ArduPilot, set up wfb-ng on Pablo | Board connects to QGC over USB *and* over the Wyvern's wfb-ng MAVLink |
 | **3–4** | Solder, assemble, props-off motor test, sensor orientation checks (flow!) | Correct motor order/direction; MTF-01 shows flow quality + range |
 | **5–6** | First hovers: STABILIZE → ALT_HOLD → LOITER on flow; notch filter; vibration logs | Stable LOITER 60s, drift < ~30cm |
 | **7–8** | Ground stack → real drone in GUIDED: takeoff/land, then moves | Gesture + voice commands work on hardware |
-| **9–10** | Failsafe tests (laptop kill, RC kill, low battery), measure metrics | All failsafes land the drone; metrics logged |
+| **9–10** | Failsafe tests (Pablo kill, link pull, gamepad kill, low battery), measure metrics | All failsafes land the drone; metrics logged |
 | **11–14** | Polish, video shoot, README, LinkedIn post | Published |
 
 *Slack days are built in: hardware first-flight usually takes longer than planned.*
@@ -286,11 +285,11 @@ Owner key: **M** = Matt lead · **P** = Partner lead · **B** = both. "Needs" = 
 | ID | Task | Owner | Needs | Done when |
 |---|---|---|---|---|
 | 7.1 | Weigh every part; update weight table | P | parts | Table in repo |
-| 7.2 | Flash ArduPilot (MicoAir743v2) + ELRS ≥3.5 on RP1 and Pocket; bind | M | parts | Pocket controls FC over ELRS |
-| 7.3 | Wiring diagram + UART map (RP1, MTF-01, VTX, LED) | M | 7.2 | Diagram in `docs/` |
+| 7.2 | Flash ArduPilot (MicoAir743v2); load `firmware/params` baseline | M | parts | QGC connects over USB |
+| 7.3 | Wiring diagram + UART map (Wyvern MAVLink, MTF-01, LED) | M | 7.2 | Diagram in `docs/` |
 | 7.4 | Solder + assemble (P solders at least one component) | B | 6.3, 7.3 | Assembled, continuity checked |
 | 7.5 | Props-off checks: motor order/direction, sensor orientation, flow vs attitude check | B | 7.4 | All checks logged |
-| 7.6 | MAVLink over ELRS → laptop via Pocket backpack Wi-Fi | M | 7.2 | `link/` connects to the real drone |
+| 7.6 | MAVLink over wfb-ng (Wyvern UART ↔ FC) → Pablo UDP 14550; gamepad overrides reach the FC | M | 7.2, 7.7 | `link/` connects to the real drone; sticks move in QGC |
 | 7.7 | OpenIPC ground station: RTL8812AU patched driver + wfb-ng on Linux laptop/Pablo, pairing key, channel | P | parts | Live 720p/1080p feed in GStreamer |
 | 7.8 | Wyvern Link config via USB-C/Ethernet adapter (resolution, bitrate, channel, power 25–200mW) + stream into OpenCV | P | 7.7 | Live feed in the UI; latency measured |
 
@@ -325,19 +324,18 @@ Owner key: **M** = Matt lead · **P** = Partner lead · **B** = both. "Needs" = 
 | # | Item | Pick | Price | Notes |
 |---|---|---|---|---|
 | 1 | FC/ESC AIO | MicoAir743v2-AIO-35A (H743) | $87.99 | 2MB flash, no flash-space limits |
-| 1b | ELRS receiver | RadioMaster RP1 V2 (FCC) | $18.99–24.99 | Flash ≥3.5 for MAVLink |
 | 2 | Motors ×4 | T-Motor F1404 4600KV | ~$68 ($16.89 ea) | 9.3g each |
 | 3 | Props | Gemfan D76 Ducted 5-Blade 76mm, 1.5mm T-mount (×4 packs) | ~$16 ($3.99/pack) | If hover throttle is too high → HQProp Duct-3 (3-blade) |
 | 4 | Flow + ToF | MicoAir MTF-01 | $32.99 | 4.5g |
 | 5 | Digital camera + VTX | EMAX Wyvern Link OpenIPC – 200mW VTX (not the VRX, not 800mW) | ~$70–98 | $89.99 new at RaceDayQuads; used ~$70 on eBay if camera + lens included |
-| 6 | Video → laptop | RTL8812AU USB Wi-Fi adapter | ~$25–35 | Confirm RTL8812AU chipset |
-| 7 | Radio | RadioMaster Pocket ELRS | ~$65–78 | Built-in ELRS TX Backpack ✔ (Wi-Fi MAVLink to laptop) |
-| 8 | Radio batteries | 2× 18650 Li-ion | ~$15 | Not included with Pocket |
+| 6 | Ground radio (video + MAVLink) | RTL8812AU USB Wi-Fi adapter → Pablo | ~$25–35 | Confirm RTL8812AU chipset |
+| 7 | Manual control | PS4/PS5 controller | $0 (owned) | Replaces the Pocket + RP1 (−~$100) |
+| 8 | Bench safety + soldering | smoke stopper, low-ESR cap (35V ~470µF), flux, 63/37 solder, XT30 pigtails, desk fan for the Wyvern | ~$35–45 | |
 | 9 | Flight batteries | 4× 3S 650mAh XT30 | ~$50 | Ships ground |
 | 10 | Charger + LiPo bag | ToolkitRC M7AC (XT30 + XT60 built in, 1–6S) + LiPo bag | ~$85–90 | Fallback: ToolkitRC M6AC + XT60→XT30 lead |
-| 11 | Filament | PETG-CF (frame) + TPU (ducts) | ~$45 | |
-| 12 | Hardware | downward LED, M2 screws/standoffs, grommets, 22–26AWG wire, heat shrink, battery strap, USB-UART adapter (for MTF-01 config) | ~$20–25 | |
-| | **Total** | | **~$620–660 + shipping** | Split two ways ≈ $310–330 each |
+| 11 | Filament | PETG-CF (plates) + TPU 72D (ducts, mounts) | ~$45 | |
+| 12 | Hardware | downward LED, M2 screws/standoffs, grommets, 18–28AWG silicone wire, heat shrink, battery strap, USB-UART adapter (for MTF-01 config) | ~$20–25 | |
+| | **Total** | | **~$560–610 + shipping** | Split two ways ≈ $280–305 each |
 
 **Cuts if needed:** 2–3 batteries instead of 4 (−$12–25), used Wyvern Link with camera included (−$20), cheaper 1404 motors (−$15–25), smaller XT30 charger instead of the M7AC (−$30–40).
 
@@ -365,7 +363,8 @@ Owner key: **M** = Matt lead · **P** = Partner lead · **B** = both. "Needs" = 
 | Follow mode loses/swaps target (occlusion, motion blur) | Re-ID features, stop-on-lost-target, low speed, confirm target via UI |
 | Printed frame too heavy or vibrates too much | Notch filter, soft-mount, PA-CF; carbon plate in v2 |
 | Optical flow drift on plain/dark/glossy floors in other people's homes | Downward LED, flow-quality gate (2.4) that refuses autonomous modes and hands control to the pilot, multi-environment test (8.4); v2 option: onboard visual-inertial odometry |
-| ELRS MAVLink bandwidth too limited | Keep commands small; fall back to an ESP32 Wi-Fi telemetry bridge (weight!) |
+| Single link: Pablo, wfb-ng or our code fails mid-flight (no independent RC) | GCS failsafe lands in 3s in every mode (SITL-tested); tethered first hovers; kill button on gamepad + keyboard; fallback: add an RP1 + ELRS radio later (~$90, 2g, one UART) |
+| Wyvern MAVLink uplink doesn't work as expected | Bench-test before flight (7.6); fallback: ELRS RP1 in MAVLink mode or ESP32 Wi-Fi bridge |
 | Gesture false positives | Hold-time + confidence threshold + "arming" gesture for command mode |
 | LLM latency | Grammar tier handles core commands; LLM only for free-form |
 | Crashes → broken parts | Print spares; TPU ducts; budget for extra props/motor |
@@ -382,13 +381,13 @@ Owner key: **M** = Matt lead · **P** = Partner lead · **B** = both. "Needs" = 
 ## 14. Open questions
 
 ### Decided
-- Budget: ~$620–660 total incl. everything we don't own
+- Budget: ~$560–610 total incl. everything we don't own
 - Flight controller: **MicoAir743v2-AIO-35A** (chosen over BETAFPV F405 for flash headroom, Lua, extra UARTs; supports follow modes + future features)
 - Owned: multimeter, scale, soldering iron
-- CAD: Onshape · Voice: laptop mic, push-to-talk · Video: **digital, EMAX Wyvern Link OpenIPC + RTL8812AU (wfb-ng)** · Frame v1: PETG-CF + TPU
+- CAD: CadQuery script (Onshape for hand edits) · Voice: laptop mic, push-to-talk · Video: **digital, EMAX Wyvern Link OpenIPC + RTL8812AU (wfb-ng)** · Frame v1: PETG-CF + TPU
 - Motors: T-Motor F1404 4600KV · Batteries: 3S 650mAh XT30 · Props: Gemfan D76 · Charger: ToolkitRC M7AC
-- Radio: RadioMaster Pocket ELRS (built-in TX Backpack confirmed → Wi-Fi MAVLink, no extra module)
-- Receiver: RadioMaster RP1 V2 (FCC), ESP8285-based
+- **No RC receiver / no handset (decided 2026-12-04):** MAVLink rides the Wyvern's wfb-ng link; manual control = PS4/PS5 gamepad on Pablo. SITL-tested with `SIM_RC_FAIL=1`. Saves ~$100
+- Ducts + mounts: TPU 72D
 
 ### Before ordering
 - **Wyvern lens (answered):** stock camera is 14×14mm nano with an **M8×P0.35** lens; a 19×19mm **M12×P0.5** camera is an option. Plan: fly the stock lens first, measure face-match range (task 5.10). If too short → swap in a longer M8 lens (~2.8–3.6mm, must cover the IMX415's 1/2.8" sensor, refocus after) or move to the 19×19 M12 module for more lens choices.

@@ -2,6 +2,11 @@
 # Mirrors firmware/params/baseline (real drone) as closely as SITL allows.
 # Parameter names checked against ArduPilot Copter-4.7.3 source.
 
+# --- No RC receiver: manual control is a gamepad on Pablo -> MAVLink RC override ---
+SIM_RC_FAIL 1             # SITL: no RC pulses, exactly like the real drone (no receiver fitted)
+RC_OVERRIDE_TIME 1.0      # seconds an override lasts without refresh (ground sends at >=10 Hz)
+LAND_REPOSITION 0         # LAND ignores roll/pitch 'sticks' (with no receiver they read as garbage)
+
 # --- Simulated sensors ---
 SIM_GPS1_ENABLE 0
 GPS1_TYPE 0
@@ -20,10 +25,10 @@ EK3_SRC1_POSZ 2
 EK3_SRC1_VELZ 0
 
 # --- Failsafes: everything LANDS indoors ---
-FS_THR_ENABLE 3           # RC loss -> Land
+FS_THR_ENABLE 0           # no receiver fitted -> no RC failsafe (link loss = GCS failsafe below)
 FS_GCS_ENABLE 5           # ground-station (laptop) loss -> Land
 FS_GCS_TIMEOUT 3          # seconds
-FS_OPTIONS 16             # bit4: continue in pilot-controlled modes on GCS loss
+FS_OPTIONS 0              # GCS loss lands in EVERY mode (no sticks to fall back on)
 FS_EKF_ACTION 1           # Land
 BATT_FS_LOW_ACT 1         # Land
 

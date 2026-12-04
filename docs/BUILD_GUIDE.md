@@ -1,7 +1,7 @@
 # Build & Implementation Guide — Gesture/Voice Indoor Drone
 
 > **Companion to `PROJECT.md`** (which covers *what* and *why*). This file covers *how*, step by step.
-> **Version:** 1.0 · **Last updated:** 2026-11-30 · **Owners:** Matt (M) + Partner (P)
+> **Version:** 1.1 (no RC receiver) · **Last updated:** 2026-12-04 · **Owners:** Matt (M) + Partner (P)
 >
 > **Legend:** ✅ = done-when check · ⚠️ = verify against current official docs before relying on it (parameter names and defaults change between versions) · 🔒 = safety-critical step, never skip
 
@@ -15,7 +15,7 @@
 4. Phase C — Ground software, module by module
 5. Phase D — Parts arrival: inventory & bench prep
 6. Phase E — Wiring & soldering
-7. Phase F — Firmware: ArduPilot, ELRS, MTF-01, OpenIPC
+7. Phase F — Firmware: ArduPilot, MTF-01, OpenIPC (video + MAVLink)
 8. Phase G — ArduPilot parameter baseline
 9. Phase H — Props-off bring-up
 10. Phase I — First flights & tuning
@@ -65,7 +65,6 @@
 | Gazebo Harmonic + `ardupilot_gazebo` plugin | Camera/people sim | ⚠️ check the plugin README for the supported Gazebo version |
 | Mission Planner (Windows) or **QGroundControl** (Linux) | Config, calibration, logs | QGC on Linux is simplest |
 | MAVProxy | CLI ground station, log tools | `pip install MAVProxy` |
-| ExpressLRS Configurator | Flash/update ELRS | Or use Wi-Fi web flashing |
 | MicoAssistant (MicoAir) | MTF-01 config | Windows tool, via USB-UART |
 | wfb-ng + patched RTL8812AU driver | Digital video ground side | See §7.4 |
 | GStreamer + OpenCV built with GStreamer | Video into Python | `opencv-python` wheels often lack GStreamer; see §4.2 |
@@ -157,7 +156,7 @@ Arbiter returns `Decision(accepted: bool, reason: str, sent: dict | None)`, and 
 Responsibilities: connect, heartbeat, mode changes, arm/takeoff/land, position + velocity targets, telemetry cache.
 ```python
 from pymavlink import mavutil
-m = mavutil.mavlink_connection("udpin:0.0.0.0:14550")   # SITL / Pocket backpack Wi-Fi
+m = mavutil.mavlink_connection("udpin:0.0.0.0:14550")   # real drone: wfb-ng MAVLink on Pablo (SITL: tcp:127.0.0.1:5760)
 m.wait_heartbeat()
 
 def set_origin(m):   # required with no GPS  [T 2.2]
@@ -251,7 +250,7 @@ Checks, in order (first failure rejects):
 2. **Weigh each part** → `docs/weights.md` (frame parts come later from printing).
 3. Inspect FC for solder bridges/damage under good light.
 4. Charge LiPos to **storage voltage** first (≈3.8V/cell) to check the charger and the packs.
-5. Install the 18650s in the Pocket; charge them.
+5. Pair the PS4/PS5 controller with Pablo (USB or Bluetooth) and check it shows up: `ls /dev/input/js*`.
 ✅ Weight table filled; all packs balance-charge without errors.
 
 ---
@@ -263,10 +262,9 @@ Checks, in order (first failure rejects):
 
 | Device | Power | Signal | FC pads (fill in) | ArduPilot port |
 |---|---|---|---|---|
-| RP1 V2 ELRS RX | 5V, GND | RX→FC TX, TX→FC RX (crossed) | UART __ | SERIAL__ (MAVLink2, 460800) |
 | MTF-01 flow/ToF | 5V (check MTF-01 spec), GND | TX→FC RX, RX→FC TX | UART __ | SERIAL__ (MAVLink1, 115200) |
-| Wyvern Link VTX | VBAT (2–6S) or 12V BEC, GND | Optional UART for MAVLink/MSP OSD | UART __ | SERIAL__ |
-| Downward LED | 5V via GPIO/relay pin or switched BEC | — | pad __ | RELAYx / GPIO |
+| Wyvern Link VTX | VBAT (2–6S) or 12V BEC, GND | **Telemetry UART ↔ FC (crossed TX/RX) = our only command link** | UART __ | SERIAL__ (MAVLink2, match Wyvern baud) |
+| Downward LED | v1: FC 5V pad (always on). Later: GPIO → tiny MOSFET module | — | pad __ | (later) RELAYx / GPIO |
 | Battery | XT30 pigtail to main pads | — | BAT+/BAT− | — |
 | Motors ×4 | ESC motor pads | — | M1–M4 | — |
 
@@ -274,17 +272,17 @@ Checks, in order (first failure rejects):
 1. **Battery lead** (XT30 pigtail, ~18–20AWG) to main pads. Add the capacitor if the FC kit includes one. 🔒 Check polarity twice.
 2. **Continuity test**: BAT+ to BAT− must NOT beep.
 3. **Motors**: trim wires to length (leave slack for duct clearance), tin, solder. Motor wire order doesn't matter yet (direction set in software/ESC).
-4. **RP1** on its UART (crossed TX/RX), 5V, GND. Antenna kept away from motor wires and carbon.
-5. **MTF-01** on its UART; mount facing straight down, clear view of the floor, away from the battery shadow.
-6. **Wyvern Link**: power, antennas (2 dipoles, vertical-ish, away from each other), camera ribbon routed without sharp bends.
-7. **LED** last.
-8. Heat shrink / Kapton where anything could touch carbon or screws.
-9. 🔒 **First power-up through the smoke stopper.** If it trips → unplug, find the short.
+4. **MTF-01** on its UART; mount facing straight down, clear view of the floor, away from the battery shadow.
+5. **Wyvern Link**: power, **telemetry UART to the FC (crossed TX/RX)**, antennas (2 dipoles, vertical-ish, away from each other), camera ribbon routed without sharp bends.
+6. **LED** last.
+7. Heat shrink / Kapton where anything could touch carbon or screws.
+8. 🔒 **First power-up through the smoke stopper.** If it trips → unplug, find the short.
 
 ### 6.3 Soldering tips for tiny pads
 - Flux, tin the pad, tin the wire, then join in 1–2 seconds.
 - Use 26–28AWG for signal, 22AWG for VTX power, 18–20AWG for battery.
-- Your partner solders at least the RP1 or LED (counts for `[T 7.4]`).
+- Your partner solders at least the MTF-01 or LED (counts for `[T 7.4]`).
+- **No perfboard needed:** every device wires straight to FC pads or plugs into its connector.
 
 ---
 
@@ -297,13 +295,13 @@ Checks, in order (first failure rejects):
 4. Save the firmware version in `firmware/README.md`.
 ✅ QGC connects over USB, shows attitude moving when you tilt the board.
 
-### 7.2 ELRS: receiver + radio to 3.5+, MAVLink mode
-1. **Pocket**: update the internal ELRS module and backpack to the same 3.5.x release (ExpressLRS Configurator or Wi-Fi). Update EdgeTX if the ELRS Lua script asks for it.
-2. **RP1**: power the drone → wait for the RX to enter Wi-Fi mode (≈60s without a link) → join its hotspot → web UI → upload the matching 3.5.x firmware (target: RadioMaster RP1/2 2400 RX).
-3. Set the **same binding phrase** on both; they bind automatically.
-4. Switch the link to **MAVLink** mode (TX side in the ELRS Lua; RX serial protocol = MAVLink). ⚠️ Follow the ExpressLRS "MAVLink" docs page for the exact steps and the ArduPilot-side params (SYSID/RC override details).
-5. Backpack Wi-Fi: laptop joins the backpack network or the backpack joins your network → ground station listens on UDP 14550.
-✅ QGC (and later `ground/link`) connects **over the air**; sticks move RC channels in QGC.
+### 7.2 Command link: MAVLink over the Wyvern (no RC receiver)
+The drone has no RC receiver. MAVLink rides the same wfb-ng link as the video: FC UART ↔ Wyvern telemetry UART ↔ 5.8GHz ↔ RTL8812AU on Pablo → UDP 14550.
+1. FC: `SERIALx_PROTOCOL 2`, `SERIALx_BAUD` = the Wyvern's telemetry baud (start at 115).
+2. Wyvern (web UI or `/etc/telemetry.conf` ⚠️ check the current OpenIPC docs): telemetry **on**, serial port = the one wired to the FC, same baud, MAVLink mode, **bidirectional** (uplink enabled).
+3. Pablo: wfb-ng ground station running with the telemetry stream enabled → MAVLink on UDP 14550.
+4. Gamepad: plugged into Pablo; ground code sends RC overrides for **all four** sticks at ≥10 Hz.
+✅ QGC on Pablo (or `ground/link` with `udpin:0.0.0.0:14550`) connects **over the air**; moving the gamepad sticks moves RC1–RC4 in QGC. 🔒 Don't fly until this passes.
 
 ### 7.3 MTF-01
 1. Connect via USB-UART to MicoAssistant.
@@ -372,16 +370,17 @@ EK3_SRC1_POSZ 2          # rangefinder; compare with 1 (baro) + EK3_RNG_USE_HGT
 EK3_SRC1_VELZ 0
 EK3_SRC1_YAW 0           # ⚠️ no compass
 
-# ELRS MAVLink link
-SERIAL<rx>_PROTOCOL 2    # MAVLink2
-SERIAL<rx>_BAUD 460
-# + RC-override / SYSID settings per ExpressLRS MAVLink docs ⚠️
+# Command link: MAVLink over the Wyvern (no RC receiver)
+SERIAL<wyvern>_PROTOCOL 2   # MAVLink2
+SERIAL<wyvern>_BAUD 115     # match the Wyvern telemetry baud ⚠️
+RC_OVERRIDE_TIME 1.0        # gamepad overrides expire 1s after Pablo stops sending
+LAND_REPOSITION 0           # no sticks in LAND (no receiver)
 
 # Failsafes — everything LANDS, nothing RTLs indoors 🔒
-FS_THR_ENABLE 3          # RC loss → Land (verified 4.7.3)
+FS_THR_ENABLE 0          # no RC receiver fitted (verified 4.7.3)
 FS_GCS_ENABLE 5          # GCS (laptop) loss → Land (verified 4.7.3)
 FS_GCS_TIMEOUT 3
-FS_OPTIONS 16            # bit 4: continue in pilot-controlled modes on GCS failsafe (verified 4.7.3)
+FS_OPTIONS 0             # GCS loss lands in EVERY mode — no sticks to fall back on (SITL-tested)
 FS_EKF_ACTION 1          # Land
 
 # Fence: altitude ceiling only
@@ -412,16 +411,12 @@ LOG_BITMASK default + IMU raw for the first flights; INS_LOG_BAT_* for FFT
 
 1. **Board orientation** (`AHRS_ORIENTATION`) — tilt nose down → horizon shows nose down.
 2. **Accelerometer calibration** (6-position) and **level** calibration.
-3. **Radio**: channel map (AETR for ELRS default), calibrate in QGC; assign switches:
-   - SA: arm/disarm (RCx_OPTION 153 or stick arming)
-   - SB (3-pos): flight mode → ALT_HOLD / LOITER / GUIDED
-   - SC: **motor emergency stop** (RCx_OPTION 31 = motor emergency stop) 🔒
-   - SD: LED on/off (relay)
+3. **Gamepad**: sticks move RC1–RC4 in QGC in the right directions (AETR order: roll, pitch, throttle, yaw); centred sticks read 1500. Kill button → motors stop (props off!). 🔒
 4. **Motor test** (QGC Motor Test, 5–10% throttle, one at a time): order A-B-C-D matches ArduPilot's Quad-X diagram; directions correct. Fix direction in ESC configurator or with `SERVO_BLH_RVMASK`.
 5. 🔒 **Flow vs attitude check**: with the drone in hand over a textured floor, roll and pitch it; in the log/graph, `OF.flowX/flowY` must track `OF.bodyX/bodyY`. If they're inverted or swapped → fix `FLOW_ORIENT_YAW`. **Do not fly LOITER until this passes** (a wrong sign = flyaway).
 6. **Rangefinder**: raise/lower by hand → distance tracks real height (check 0.1m–2m).
-7. **Failsafe drills (props off, armed in STABILIZE at low throttle)**: switch off the Pocket → motors stop/LAND triggered; kill the ground script in GUIDED → LAND triggered.
-8. **Over-the-air link**: `ground/link` connects via backpack Wi-Fi and reads telemetry.
+7. **Failsafe drills (props off)**: unplug the RTL8812AU from Pablo → LAND within 3s in GUIDED *and* in ALT_HOLD; kill the ground script → LAND; press the gamepad kill → motors stop.
+8. **Over-the-air link**: `ground/link` connects via wfb-ng MAVLink (UDP 14550) and reads telemetry.
 ✅ All 8 checks logged in `docs/bringup.md` with screenshots.
 
 ---
@@ -530,7 +525,8 @@ All raw results → `docs/results/*.csv`; plots generated by a script in `tests/
 | Video breaks up indoors | Channel clash with home Wi-Fi, antenna orientation | Change channel, lower bitrate, reposition antennas |
 | Video lag grows | Buffering in pipeline | `appsink drop=1 max-buffers=1`; HW decode |
 | Wyvern overheating | No airflow on bench | Fan on the bench; shorter bench sessions |
-| ELRS MAVLink won't connect | Version mismatch, wrong RX protocol, baud | Same 3.5.x on TX/RX/backpack; MAVLink mode; 460800 |
+| No MAVLink over the Wyvern | Telemetry off, TX/RX not crossed, baud mismatch, uplink disabled | Check Wyvern telemetry config + wfb-ng GS telemetry stream; same baud both ends |
+| Drone drifts/yaws on its own when overrides start | Only some RC channels overridden (no receiver → others read as garbage) | Always override all four sticks (`MavLink.rc_sticks`) |
 | MTF-01 not detected | mav_id = 1 on 4.5+ | Set mav_id 200 in MicoAssistant |
 | Motors hot after short hover | Props too heavy for motors / high hover throttle | Check `MOT_THST_HOVER`; try 3-blade ducted props |
 | Gesture false triggers | No command-mode gate / short hold time | Enable command mode; raise hold time/confidence |

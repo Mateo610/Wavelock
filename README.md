@@ -45,15 +45,15 @@ flowchart LR
         F --> A
         A --> LINK[MAVLink link<br/>pymavlink]
     end
-    RC[Radio — pilot override<br/>+ kill switch] -->|ELRS| FC
-    LINK -->|MAVLink over ELRS| FC
+    PAD[PS4/PS5 gamepad<br/>manual + kill] --> LINK
+    LINK -->|MAVLink over wfb-ng,<br/>same link as video| FC
     subgraph Drone["Drone (< 250 g)"]
         FC[ArduPilot<br/>H743 AIO] --- FLOW[Optical flow +<br/>rangefinder]
         CAM[OpenIPC HD camera/VTX] -->|5.8 GHz Wi-Fi| VID
     end
 ```
 
-**Authority order:** radio pilot → ArduPilot failsafes → arbiter → gesture / voice / LLM / follow.
+**Authority order:** gamepad kill / pilot → ArduPilot failsafes → arbiter → gesture / voice / LLM / follow.
 The drone runs only ArduPilot; everything "smart" runs on the ground and reaches the drone as a small set of bounded, rate-limited commands.
 
 ---
@@ -63,7 +63,7 @@ The drone runs only ArduPilot; everything "smart" runs on the ground and reaches
 | Part | Pick |
 |---|---|
 | Flight controller + ESC | MicoAir743v2-AIO-35A (STM32H743, ArduPilot) |
-| Receiver / radio | RadioMaster RP1 V2 (ELRS, MAVLink mode) · RadioMaster Pocket ELRS (built-in backpack) |
+| Command link / manual control | No RC receiver: MAVLink over the Wyvern's wfb-ng link · PS4/PS5 gamepad on the ground station |
 | Motors / props | T-Motor F1404 4600KV · Gemfan D76 5-blade ducted |
 | Indoor positioning | MicoAir MTF-01 optical flow + ToF rangefinder, downward LED |
 | Video | EMAX Wyvern Link OpenIPC (IMX415, 720p/1080p) → RTL8812AU + wfb-ng on the laptop |
@@ -125,7 +125,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 141 unit tests (arbiter, station, gestures, voice, MCP, video); SITL scenarios skip
+   uv run pytest              # 144 unit tests (arbiter, station, gestures, voice, MCP, video, link); SITL scenarios skip
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash

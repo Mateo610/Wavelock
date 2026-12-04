@@ -192,12 +192,24 @@ class MavLink:
     def takeoff(self, alt: float) -> None:
         self._command_long(M.MAV_CMD_NAV_TAKEOFF, p7=alt)
 
-    def rc_throttle(self, pwm: int) -> None:
-        """RC override on channel 3 only (0 = release to the radio). Refresh faster than RC_OVERRIDE_TIME."""
+    def rc_sticks(self, roll: int = 1500, pitch: int = 1500, throttle: int = 1500, yaw: int = 1500) -> None:
+        """RC override of all four stick channels (PWM 1000-2000). Refresh faster than RC_OVERRIDE_TIME.
+
+        The drone has NO RC receiver, so any channel we don't override reads as 'no signal', which
+        ArduPilot can interpret as full stick deflection. Always send all four: centred sticks unless we
+        mean otherwise. Pass 0 for every channel to release the override.
+        """
         ign = 65535
         with self._send_lock:
             self.conn.mav.rc_channels_override_send(self.conn.target_system, self.conn.target_component,
-                                                    ign, ign, pwm, ign, ign, ign, ign, ign)
+                                                    roll, pitch, throttle, yaw, ign, ign, ign, ign)
+
+    def rc_throttle(self, pwm: int) -> None:
+        """Throttle override with roll/pitch/yaw held centred (0 = release all four)."""
+        if pwm == 0:
+            self.rc_sticks(0, 0, 0, 0)
+        else:
+            self.rc_sticks(throttle=pwm)
 
     def takeoff_assisted(self, alt: float, handover_alt: float = 0.5, climb_pwm: int = 1800,
                          timeout: float = 30.0) -> tuple[bool, str]:
