@@ -27,13 +27,13 @@ def render(stl, png, elev=30, azim=-60, color="#3a3a3a", title=None):
     plt.tight_layout(); plt.savefig(os.path.join(OUT, png), facecolor="white"); plt.close()
 
 if __name__ == "__main__":
-    render("assembly.stl", "preview_assembly_iso.png", 28, -55, "#5a6470", "Frame v0.4 — assembly (front = +X)")
-    render("assembly.stl", "preview_assembly_side.png", 0, -90, "#5a6470", "Frame v0.4 — side view")
-    render("main_plate.stl", "preview_main_plate_top.png", 90, -90, "#2e2e2e", "Main plate v0.4 — top")
-    render("main_plate.stl", "preview_main_plate_bottom.png", -35, -50, "#2e2e2e", "Main plate v0.4 — underside (ribs / skids)")
+    render("assembly.stl", "preview_assembly_iso.png", 28, -55, "#5a6470", "Frame v0.5 — assembly (front = +X)")
+    render("assembly.stl", "preview_assembly_side.png", 0, -90, "#5a6470", "Frame v0.5 — side view")
+    render("main_plate.stl", "preview_main_plate_top.png", 90, -90, "#2e2e2e", "Main plate v0.5 — top")
+    render("main_plate.stl", "preview_main_plate_bottom.png", -35, -50, "#2e2e2e", "Main plate v0.5 — underside (ribs / skids)")
     render("duct.stl", "preview_duct.png", 25, -60, "#e07b22", "Duct ring (TPU) ×4")
     render("camera_mount_tilt20.stl", "preview_camera_mount_tilt20.png", 10, -80, "#c92a2a", "Camera mount — 20° variant")
     render("flow_mount.stl", "preview_flow_mount.png", -35, -60, "#2f9e44", "Flow + LED mount (TPU) — from below")
     render("battery_pad.stl", "preview_battery_pad.png", 40, -60, "#444444", "Battery pad (TPU) — stop sets battery position")
-    render("top_deck.stl", "preview_top_deck.png", 90, -90, "#2e2e2e", "Top deck v0.4")
+    render("top_deck.stl", "preview_top_deck.png", 90, -90, "#2e2e2e", "Top deck v0.5")
     render("duct.stl", "preview_duct_notch.png", 8, 0, "#e07b22", "Duct — wire notch at the bottom (toward center)")

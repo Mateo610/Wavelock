@@ -2,11 +2,11 @@
 
 **A sub-250 g, mostly 3D-printed indoor drone you fly with your hands and your voice — and that can find a specific person in a room and follow them.**
 
-> Status: 🛠️ **Design complete, build in progress.** Frame CAD v0.4 is done and printable; parts are on order; ground software is being built in simulation first. Results and demo video will land here as they happen.
+> Status: 🛠️ **Design complete, build in progress.** Frame CAD v0.5 is done and printable; parts are on order; ground software is being built in simulation first. Results and demo video will land here as they happen.
 
 <p align="center">
-  <img src="cad/out/preview_assembly_iso.png" width="48%" alt="Frame v0.4 assembly render">
-  <img src="cad/out/preview_main_plate_top.png" width="48%" alt="Main plate v0.4, top view">
+  <img src="cad/out/preview_assembly_iso.png" width="48%" alt="Frame v0.5 assembly render">
+  <img src="cad/out/preview_main_plate_top.png" width="48%" alt="Main plate v0.5, top view">
 </p>
 
 <!-- Replace with the demo GIF once we have flight footage -->
@@ -187,7 +187,7 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 ## Roadmap
 
 - [x] Architecture, parts, and safety design
-- [x] Parametric frame v0.4 (analysis + fit checks)
+- [x] Parametric frame v0.5 (analysis + fit checks)
 - [ ] Test prints + measurements → frame v0.5
 - [x] SITL: MAVLink link + safety arbiter, 5 end-to-end scenarios passing (ArduPilot 4.7.3)
 - [x] Gesture control: classifier + engine, full gesture flight in SITL

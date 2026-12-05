@@ -1,4 +1,4 @@
-# Frame CAD — v0.4 (parametric, CadQuery)
+# Frame CAD — v0.5 (parametric, CadQuery)
 
 All parts come from `drone_frame.py`. **Change numbers in `PARAMS`, rerun, reprint.** Never hand-edit the STLs.
 
@@ -8,7 +8,7 @@ python cad/drone_frame.py     # → cad/out/*.stl, *.step, report.json
 python cad/render.py          # → cad/out/preview_*.png
 ```
 
-## Key numbers (v0.4) — all from `out/report.json`
+## Key numbers (v0.5) — all from `out/report.json`
 | Item | Value |
 |---|---|
 | Duct inner / outer diameter | 79.5 / 81.9 mm |
@@ -18,8 +18,8 @@ python cad/render.py          # → cad/out/preview_*.png
 | Structure | Closed ring frame: perimeter bumper bars link neighboring spoke tabs |
 | Plate footprint | 193 × 193 mm (fits 256 × 256 bed) |
 | Est. printed frame | ~73.5 g |
-| Est. takeoff weight (3S 650) | **~223.4 g** (26 g under 250 g) |
-| Battery position (solved for CG) | center X = +5.5 mm; **rear end against the pad stop** (X = −32.0 mm) |
+| Est. takeoff weight (3S 650) | **~221.2 g** (29 g under 250 g) |
+| Battery position (solved for CG) | center X = +4.5 mm; **rear end against the pad stop** (X = −33.0 mm) |
 | CG | on the motor centroid (±0.0 mm), ~15 mm above plate top |
 | Fit checks | 14/14 pass (incl. bumper ↔ duct walls) — camera, nose, flow sensor height, board corners, duct gaps, rib vs screw heads, CG X/Y, battery vs props, battery vs camera at 0/10/20° |
 

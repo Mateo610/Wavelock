@@ -1,5 +1,10 @@
 # Frame changelog
 
+## v0.5 — no RC receiver
+- RC receiver dropped (MAVLink now rides the Wyvern's wfb-ng link). Removed its 2.2 g from the CG model → solved battery position moves **1 mm rearward** (center X = +4.5 mm, rear end X = −33.0 mm), so the **battery pad stop moved 1 mm**. Reprint only `battery_pad.stl` if you already printed v0.4.
+- The rear zip-tie slot pairs on the top deck now hold the Wyvern's two dipole antennas (geometry unchanged).
+- All other STLs are byte-identical to v0.4. Takeoff estimate 221.2 g. Checks: all pass.
+
 ## v0.4 — lighter plate, crash structure
 - **Plate 4.0 → 3.0 mm.** The rib carries the stiffness: arm first mode ~440 Hz (v0.3: ~500 Hz; v0.1: ~110 Hz), tip deflection 0.03 mm at 3 N. This is the cantilever-only estimate; the new perimeter ring makes the real frame stiffer still.
 - **Perimeter bumper bars** (6 × 3 mm PETG-CF) link each motor's outer spoke tab to its neighbor's → the plate is now a **closed ring frame**. Wall hits load the ring instead of one arm; ducts are bolted to the ring at their outer tabs. Bars are offset 2.5 mm outward (4.6 mm clear of the duct walls). Each side can be turned off with `bumpers` (e.g. drop "front" if the bar shows in the camera view).

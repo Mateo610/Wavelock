@@ -1,5 +1,5 @@
 """
-Parametric 3" ducted indoor drone frame — v0.4
+Parametric 3" ducted indoor drone frame — v0.5
 Generates STL + STEP for every printed part, test coupons, an arm stiffness
 analysis and automatic fit/clearance checks.
 
@@ -15,7 +15,7 @@ import os
 
 import cadquery as cq
 
-VERSION = "0.4"
+VERSION = "0.5"
 
 # ----------------------------------------------------------------------------
 # PARAMETERS
@@ -98,7 +98,8 @@ PARAMS = {
     "batt_x": None,            # None = solve automatically for CG on the motor centroid
     "cg_tolerance_mm": 2.0,
     # electronics masses (g) for the CG model
-    "fc_g": 10.0, "wyvern_board_g": 12.0, "cam_g": 4.0, "rx_g": 2.2, "mtf_g": 4.5, "led_g": 1.0,
+    "fc_g": 10.0, "wyvern_board_g": 12.0, "cam_g": 4.0, "rx_g": 0.0,  # v0.5: no RC receiver (MAVLink over the Wyvern)
+    "mtf_g": 4.5, "led_g": 1.0,
     "xt30_lead_g": 6.0, "wiring_misc_g": 6.0,
 
     # --- Materials ---
@@ -278,7 +279,7 @@ def top_deck():
     deck = deck.cut(cq.Workplane("XY").center(-7, 0).rect(14, 14).extrude(t).edges("|Z").fillet(2))
     # XT30 lead notch in the rear edge (battery lead + FC pigtail meet here)
     deck = deck.cut(cq.Workplane("XY").center(xr, 0).rect(6, P["xt30_w"] - 2).extrude(t))
-    # RP1 T-antenna: zip-tie slot pairs on both sides near the rear (antenna elements angled out)
+    # Antenna zip-tie slot pairs on both sides near the rear (v0.5: hold the Wyvern's two dipoles; was RP1)
     for y in (1, -1):
         deck = deck.cut(cq.Workplane("XY").pushPoints([(xr + 12, y * (P["deck_w"] / 2 - 5)),
                                                        (xr + 17, y * (P["deck_w"] / 2 - 5))])
@@ -505,7 +506,6 @@ def cg_items(batt_x):
     cm = camera_mount(10); items.append(("camera mount", mass(cm, "TPU"), (P["cam_x"], 0, t + 8)))
     fm = flow_mount(); items.append(("flow mount", mass(fm, "TPU"), (P["flow_x"], 0, -3)))
     items.append(("MTF-01 + LED", P["mtf_g"] + P["led_g"], (P["flow_x"], 0, -4)))
-    items.append(("RX", P["rx_g"], (P["deck_x_rear"] + 14, 0, deck_z - 2)))
     td = top_deck(); x, y, z = com(td); items.append(("top deck", mass(td, "PETG-CF"), (x, y, z + deck_z)))
     items.append(("XT30 + lead", P["xt30_lead_g"], (P["deck_x_rear"], 0, deck_z)))
     items.append(("wiring/screws", P["wiring_misc_g"], (0, 0, t + 3)))
@@ -588,7 +588,7 @@ if __name__ == "__main__":
 
     cam_g = next(x["est_weight_g_each"] for x in rep if x["part"].startswith("camera_mount_tilt10"))
     frame_g = sum(x["est_weight_g_each"] * x["qty"] for x in rep) + cam_g
-    electronics_g = 4 * (P["motor_g"] + P["prop_g"]) + 10 + 2.2 + 4.5 + 16 + 1 + 12  # FC, RX, MTF, Wyvern, LED, wiring/screws
+    electronics_g = 4 * (P["motor_g"] + P["prop_g"]) + 10 + 4.5 + 16 + 1 + 12  # FC, MTF, Wyvern, LED, wiring/screws
     items = cg_items(P["batt_x_solved"])
     M, (cgx, cgy, cgz) = cg_of(items)
     batt_front = P["batt_x_solved"] + P["batt_l"] / 2

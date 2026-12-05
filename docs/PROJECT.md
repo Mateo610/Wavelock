@@ -80,7 +80,7 @@ Arming always needs a confirmation step. Disarming in flight (motor kill) is **g
 - **Main plate + top deck:** PETG-CF
 - **Ducts/bumpers, camera mount, flow-sensor mount, battery pad:** **TPU 72D** (survives wall hits, soaks up vibration)
 - **Vibration plan:** soft-mount the flight controller (rubber grommets), short thick arms, ArduPilot harmonic notch filter. Log vibration before and after (good writeup content).
-- **CAD:** parametric CadQuery script `cad/drone_frame.py` (v0.4; outputs STL/STEP + a weight/CG/stiffness report). Values marked `MEASURE` (motor bolt pattern, battery size, stack height, prop-plane height) get updated from the real parts before the final print. Onshape stays available for hand edits.
+- **CAD:** parametric CadQuery script `cad/drone_frame.py` (v0.5; outputs STL/STEP + a weight/CG/stiffness report). Values marked `MEASURE` (motor bolt pattern, battery size, stack height, prop-plane height) get updated from the real parts before the final print. Onshape stays available for hand edits.
 - **Version plan:** v1 printed → v2 tuned print → (optional) v3 carbon plate cut by a service from our CAD
 
 ### 4.2 Electronics
@@ -109,7 +109,7 @@ Arming always needs a confirmation step. Disarming in flight (motor kill) is **g
 | MTF-01 | 4.5 |
 | Wiring, screws, grommets, strap | 10 |
 | Battery 3S 650 | ~55 |
-| **Total (CAD estimate v0.4: printed frame ~73.5g)** | **~223g** |
+| **Total (CAD estimate v0.5: printed frame ~73.5g)** | **~221g** |
 
 *Weigh every part on a gram scale as it arrives; keep a live table in the repo.*
 
