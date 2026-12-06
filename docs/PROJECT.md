@@ -160,7 +160,7 @@ drone/
 - **No RTL anywhere indoors.** RTL climbs to `RTL_ALT` (15m default) and flies to a dummy home. Every failsafe and fence action = LAND (fence: `FENCE_ACTION=2` Always Land, or `4` Brake-or-Land).
 - No compass indoors: `COMPASS_ENABLE=0` and pick an EKF yaw source that doesn't need it; check the yaw-source docs during bring-up
 - Telemetry overlay drawn in the laptop UI (optional: MAVLink/MSP OSD into the Wyvern Link)
-- Gamepad layout (on Pablo): left stick throttle/yaw, right stick pitch/roll (ALT_HOLD), **one dedicated button = motor kill**, one = LAND, one = HOLD. Sent at ≥10 Hz; `RC_OVERRIDE_TIME=1` so a frozen Pablo releases the sticks within 1s and GCS failsafe lands at 3s.
+- Gamepad (on Pablo, `ground/gamepad`, see [GAMEPAD.md](GAMEPAD.md)): **L1+R1 = motor kill**, hold ✕ = takeoff, ○ = land, □ = hold, △ = manual on/off. Manual = **LOITER** (left stick climb/yaw, right stick move; let go = holds position). The link never releases overrides (no receiver → frozen/garbage sticks), it re-sends centred sticks at 4 Hz. If Pablo dies mid-stick the sticks freeze and GCS failsafe lands at 3 s (SITL: ~1.1 m drift at full stick). `FENCE_MARGIN 1` → 1.5 m soft ceiling in manual.
 
 ## 6. Safety model (writeup-worthy)
 1. **Layered authority:** gamepad kill / pilot > ArduPilot failsafes > arbiter > gesture/voice/LLM

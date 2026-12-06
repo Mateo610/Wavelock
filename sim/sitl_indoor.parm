@@ -36,6 +36,8 @@ BATT_FS_LOW_ACT 1         # Land
 FENCE_ENABLE 1
 FENCE_TYPE 1              # max altitude only
 FENCE_ALT_MAX 2.5
+FENCE_MARGIN 1.0           # pilot modes (LOITER) avoid the fence: soft ceiling = 2.5 - 1.0 = 1.5 m
+                          # (default 2 m margin = 0.5 m soft ceiling: LOITER pushed the drone DOWN)
 FENCE_ACTION 2            # Always Land
 
 # --- Gentle indoor limits (4.7 names/units: m/s, deg) ---

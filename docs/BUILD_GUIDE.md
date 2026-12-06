@@ -373,7 +373,7 @@ EK3_SRC1_YAW 0           # ⚠️ no compass
 # Command link: MAVLink over the Wyvern (no RC receiver)
 SERIAL<wyvern>_PROTOCOL 2   # MAVLink2
 SERIAL<wyvern>_BAUD 115     # match the Wyvern telemetry baud ⚠️
-RC_OVERRIDE_TIME 1.0        # gamepad overrides expire 1s after Pablo stops sending
+RC_OVERRIDE_TIME 1.0        # ground re-sends sticks at 4 Hz (never releases; see docs/GAMEPAD.md)
 LAND_REPOSITION 0           # no sticks in LAND (no receiver)
 
 # Failsafes — everything LANDS, nothing RTLs indoors 🔒
@@ -387,6 +387,7 @@ FS_EKF_ACTION 1          # Land
 FENCE_ENABLE 1
 FENCE_TYPE 1             # max altitude
 FENCE_ALT_MAX 2.5
+FENCE_MARGIN 1.0         # LOITER soft ceiling = 1.5 m (default 2 m margin pushed LOITER DOWN to 0.5 m)
 FENCE_ACTION 2           # Always Land (verified 4.7.3)
 
 # Gentle indoor limits (ArduPilot 4.7 names — m/s and degrees; verified against Copter-4.7.3 source)
@@ -411,11 +412,11 @@ LOG_BITMASK default + IMU raw for the first flights; INS_LOG_BAT_* for FFT
 
 1. **Board orientation** (`AHRS_ORIENTATION`) — tilt nose down → horizon shows nose down.
 2. **Accelerometer calibration** (6-position) and **level** calibration.
-3. **Gamepad**: sticks move RC1–RC4 in QGC in the right directions (AETR order: roll, pitch, throttle, yaw); centred sticks read 1500. Kill button → motors stop (props off!). 🔒
+3. **Gamepad** (`python -m ground.gamepad.live --show` first): in manual (△) the sticks move RC1–RC4 in QGC the right way (right stick up → RC2 *below* 1500 = forward; left stick up → RC3 above 1500); centred = 1500. **L1+R1 → motors stop** (props off!). 🔒
 4. **Motor test** (QGC Motor Test, 5–10% throttle, one at a time): order A-B-C-D matches ArduPilot's Quad-X diagram; directions correct. Fix direction in ESC configurator or with `SERVO_BLH_RVMASK`.
 5. 🔒 **Flow vs attitude check**: with the drone in hand over a textured floor, roll and pitch it; in the log/graph, `OF.flowX/flowY` must track `OF.bodyX/bodyY`. If they're inverted or swapped → fix `FLOW_ORIENT_YAW`. **Do not fly LOITER until this passes** (a wrong sign = flyaway).
 6. **Rangefinder**: raise/lower by hand → distance tracks real height (check 0.1m–2m).
-7. **Failsafe drills (props off)**: unplug the RTL8812AU from Pablo → LAND within 3s in GUIDED *and* in ALT_HOLD; kill the ground script → LAND; press the gamepad kill → motors stop.
+7. **Failsafe drills (props off)**: unplug the RTL8812AU from Pablo → LAND within 3s in GUIDED *and* in LOITER (manual); kill the ground script → LAND; unplug the controller in manual → hold; L1+R1 → motors stop.
 8. **Over-the-air link**: `ground/link` connects via wfb-ng MAVLink (UDP 14550) and reads telemetry.
 ✅ All 8 checks logged in `docs/bringup.md` with screenshots.
 

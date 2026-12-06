@@ -42,6 +42,9 @@ STREAMS_HZ = {
 }
 
 
+NEUTRAL_STICKS: tuple[int, int, int, int] = (1500, 1500, 1500, 1500)
+
+
 class MavLink:
     def __init__(self, url: str, flow_quality_min: int = 50, rangefinder_range=(0.05, 8.0),
                  origin_latlon=(40.0, -75.0)):
@@ -56,6 +59,8 @@ class MavLink:
         self._closed = threading.Event()        # stops the receive loop
         self.conn = None
         self.statustext: list[str] = []
+        # Stick values we keep re-sending (no RC receiver: see rc_sticks). Neutral = centred.
+        self._sticks: tuple[int, int, int, int] = NEUTRAL_STICKS
 
     # ------------------------------------------------------------ lifecycle
     def connect(self, timeout: float = 30.0) -> None:
@@ -81,11 +86,23 @@ class MavLink:
 
     # ------------------------------------------------------------ background loops
     def _gcs_heartbeat_loop(self) -> None:
-        """2 Hz ground heartbeat. If this stops (laptop crash), ArduPilot's GCS failsafe lands the drone."""
+        """2 Hz ground heartbeat + 4 Hz stick keepalive.
+
+        Heartbeat: if it stops (Pablo crash), ArduPilot's GCS failsafe lands the drone.
+        Sticks: the drone has no RC receiver. ArduPilot FREEZES stick channels at the last value it got, and
+        a released override makes them read as no-signal garbage. So we never release: we keep re-sending
+        the current sticks (centred unless manual flying / assisted takeoff set them) every 0.25 s, well
+        inside RC_OVERRIDE_TIME. If this loop dies, the sticks freeze at their last value until the GCS
+        failsafe lands the drone, which is why manual flying uses LOITER (frozen stick = slow drift).
+        """
+        tick = 0
         while not self._stop.is_set():
             with self._send_lock:
-                self.conn.mav.heartbeat_send(M.MAV_TYPE_GCS, M.MAV_AUTOPILOT_INVALID, 0, 0, 0)
-            time.sleep(0.5)
+                if tick % 2 == 0:
+                    self.conn.mav.heartbeat_send(M.MAV_TYPE_GCS, M.MAV_AUTOPILOT_INVALID, 0, 0, 0)
+                self._send_sticks(*self._sticks)
+            tick += 1
+            time.sleep(0.25)
 
     def stop_heartbeat(self) -> None:
         """Test hook: simulate the laptop dying."""
@@ -193,21 +210,29 @@ class MavLink:
         self._command_long(M.MAV_CMD_NAV_TAKEOFF, p7=alt)
 
     def rc_sticks(self, roll: int = 1500, pitch: int = 1500, throttle: int = 1500, yaw: int = 1500) -> None:
-        """RC override of all four stick channels (PWM 1000-2000). Refresh faster than RC_OVERRIDE_TIME.
+        """Set all four stick channels (PWM 1000-2000) and send them now; the keepalive re-sends them.
 
-        The drone has NO RC receiver, so any channel we don't override reads as 'no signal', which
-        ArduPilot can interpret as full stick deflection. Always send all four: centred sticks unless we
-        mean otherwise. Pass 0 for every channel to release the override.
+        Always all four: with no RC receiver, any channel we leave alone reads as garbage, which ArduPilot
+        can take as full stick deflection (seen in SITL: 2 m drift on takeoff when only throttle was set).
         """
-        ign = 65535
+        sticks = tuple(int(min(max(v, 1000), 2000)) for v in (roll, pitch, throttle, yaw))
+        self._sticks = sticks
         with self._send_lock:
-            self.conn.mav.rc_channels_override_send(self.conn.target_system, self.conn.target_component,
-                                                    roll, pitch, throttle, yaw, ign, ign, ign, ign)
+            self._send_sticks(*sticks)
+
+    def neutral_sticks(self) -> None:
+        """Centre all sticks (roll/pitch/yaw 1500, throttle 1500 = hold altitude in ALT_HOLD/LOITER)."""
+        self.rc_sticks(*NEUTRAL_STICKS)
+
+    def _send_sticks(self, roll: int, pitch: int, throttle: int, yaw: int) -> None:
+        ign = 65535   # 'ignore' for channels 5-8
+        self.conn.mav.rc_channels_override_send(self.conn.target_system, self.conn.target_component,
+                                                roll, pitch, throttle, yaw, ign, ign, ign, ign)
 
     def rc_throttle(self, pwm: int) -> None:
-        """Throttle override with roll/pitch/yaw held centred (0 = release all four)."""
+        """Throttle with roll/pitch/yaw centred. 0 = back to neutral sticks (never a release)."""
         if pwm == 0:
-            self.rc_sticks(0, 0, 0, 0)
+            self.neutral_sticks()
         else:
             self.rc_sticks(throttle=pwm)
 

@@ -1,4 +1,4 @@
-"""With no RC receiver, every RC override must set all four sticks (unset channels read as garbage)."""
+"""With no RC receiver, every RC override must set all four sticks and never be released."""
 
 from ground.link.mavlink_link import MavLink
 
@@ -23,6 +23,7 @@ def _link():
     import threading
 
     link._send_lock = threading.Lock()
+    link._sticks = (1500, 1500, 1500, 1500)
     link.conn = _Conn()
     return link
 
@@ -35,10 +36,18 @@ def test_throttle_override_centres_other_sticks():
     assert all(v == 65535 for v in rest)
 
 
-def test_release_releases_all_four():
+def test_throttle_zero_means_neutral_never_release():
     link = _link()
+    link.rc_throttle(1800)
     link.rc_throttle(0)
-    assert link.conn.mav.sent[-1][2:6] == (0, 0, 0, 0)
+    assert link.conn.mav.sent[-1][2:6] == (1500, 1500, 1500, 1500)
+    assert link._sticks == (1500, 1500, 1500, 1500)          # keepalive re-sends neutral, not garbage
+
+
+def test_sticks_are_clamped():
+    link = _link()
+    link.rc_sticks(roll=2600, pitch=200)
+    assert link.conn.mav.sent[-1][2:4] == (2000, 1000)
 
 
 def test_rc_sticks_passes_through():

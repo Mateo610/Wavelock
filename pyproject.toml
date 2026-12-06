@@ -15,6 +15,7 @@ dev = ["pytest>=8", "ruff>=0.5"]
 vision = ["mediapipe>=0.10.14", "opencv-python>=4.9"]
 voice = ["faster-whisper>=1.1", "sounddevice>=0.4", "numpy"]
 mcp = ["mcp>=2.3"]
+gamepad = ["pygame>=2.5"]
 
 [project.scripts]
 wavelock-sim-demo = "ground.cli:main"

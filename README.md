@@ -125,7 +125,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 144 unit tests (arbiter, station, gestures, voice, MCP, video, link); SITL scenarios skip
+   uv run pytest              # 165 unit tests (arbiter, station, gestures, voice, MCP, gamepad, video, link); SITL skips
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -143,7 +143,11 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    uv run python -m ground.voice.live --text --url tcp:127.0.0.1:5760
    uv run python -m ground.mcp_server --url tcp:127.0.0.1:5760
    ```
-4. Run the 7 end-to-end scenarios (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight):
+   With a PS4/PS5 controller (manual LOITER flying + L1+R1 kill; [gamepad guide](docs/GAMEPAD.md)):
+   ```bash
+   uv sync --extra gamepad && uv run python -m ground.gamepad.live --url tcp:127.0.0.1:5760
+   ```
+4. Run the 14 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, and 7 gamepad flights incl. kill and "Pablo dies mid-stick"):
    ```bash
    WAVELOCK_SITL=tcp:127.0.0.1:5760 uv run pytest -m sitl -s
    ```

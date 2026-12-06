@@ -17,7 +17,7 @@ PRIORITY = {"abort": 0, "pilot_ui": 1, "voice": 2, "mcp": 2, "gesture": 3, "foll
 ALLOWED: dict[str, set[str]] = {
     "abort": {"abort"},
     "pilot_ui": {"arm_takeoff", "land", "hold", "move", "yaw", "velocity", "follow", "goto_person",
-                 "stop_follow", "abort"},
+                 "stop_follow", "abort", "manual"},
     "voice": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "stop_follow", "abort"},
     "mcp": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "stop_follow"},
     "gesture": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "stop_follow"},
@@ -27,7 +27,7 @@ ALLOWED: dict[str, set[str]] = {
 SAFE_ACTIONS = {"abort", "land", "hold", "stop_follow"}          # never blocked by locks/flow/bounds
 # arm_takeoff is NOT flow-gated: on the ground the rangefinder reads ~0 m and flow quality is low by
 # design. Takeoff climbs in ALT_HOLD and only hands over to GUIDED once flow is healthy (see link).
-NEEDS_FLOW = {"move", "yaw", "velocity", "follow", "goto_person"}
+NEEDS_FLOW = {"move", "yaw", "velocity", "follow", "goto_person", "manual"}   # manual = LOITER on flow
 NEEDS_GUIDED_ARMED = {"move", "yaw", "velocity", "follow", "goto_person"}
 
 
@@ -81,6 +81,11 @@ class Arbiter:
                 return reject("sensors: no rangefinder data")
             if state.prearm_ok is False:
                 return reject("mode: pre-arm checks failing — drone not ready to arm")
+        elif cmd.action == "manual":
+            if not state.armed:
+                return reject("mode: not armed — take off first")
+            if state.alt < L.alt_min_m:
+                return reject(f"mode: below {L.alt_min_m} m — take off first")
         elif cmd.action in NEEDS_GUIDED_ARMED:
             if not state.armed:
                 return reject("mode: not armed")
@@ -123,6 +128,7 @@ class Arbiter:
             "velocity": self._velocity,
             "follow": self._passthrough,
             "goto_person": self._passthrough,
+            "manual": self._manual,
         }[cmd.action]
         decision = handler(cmd, state)
         if decision.accepted:
@@ -135,6 +141,11 @@ class Arbiter:
         return decision
 
     # ---------------------------------------------------------------- handlers
+    def _manual(self, cmd: Command, state: VehicleState) -> Decision:
+        """Gamepad takes the sticks: LOITER (centred stick = hold position, stick = speed request)."""
+        return Decision(accepted=True, reason="manual: gamepad has the sticks (LOITER)", command=cmd,
+                        sent={"type": "manual_on"})
+
     def _takeoff(self, cmd: Command, state: VehicleState) -> Decision:
         alt = self.limits.takeoff_alt_m
         return Decision(accepted=True, reason="arm_takeoff: ok", command=cmd,
@@ -211,6 +222,10 @@ class Arbiter:
         cx, cy = state.takeoff_xy if state.takeoff_xy is not None else (state.x, state.y)
         h = self.limits.box_half_xy_m + 1e-9
         return abs(n - cx) <= h and abs(e - cy) <= h
+
+    def refresh_lock(self, source: str) -> None:
+        """Keep the priority lock while a continuous source (gamepad sticks) stays in control."""
+        self._take_lock(source, self.clock())
 
     def _take_lock(self, source: str, now: float) -> None:
         self._lock_source = source

@@ -11,6 +11,7 @@ Source = Literal["abort", "pilot_ui", "voice", "mcp", "gesture", "follow"]
 Action = Literal[
     "arm_takeoff", "land", "hold", "move", "yaw", "velocity",
     "follow", "goto_person", "stop_follow", "abort",
+    "manual",   # pilot_ui only: gamepad takes the sticks (LOITER)
 ]
 
 

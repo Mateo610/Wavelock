@@ -44,6 +44,7 @@ Then, from a VS Code terminal (also on Pablo), fly it exactly like the plain sim
 uv run python -m ground.cli --url tcp:127.0.0.1:5760                  # scripted demo flight
 uv run python -m ground.voice.live --text --url tcp:127.0.0.1:5760    # type commands: "take off", "yes", "forward 1 meter"
 uv run python -m ground.video.view                                    # the drone's camera (needs: uv sync --extra vision)
+uv run python -m ground.gamepad.live --url tcp:127.0.0.1:5760         # fly it with a PS4/PS5 pad (uv sync --extra gamepad)
 ```
 
 Other ways to run it:
