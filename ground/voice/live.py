@@ -63,7 +63,17 @@ def main() -> None:
         station = Station(link)
 
     llm = OllamaClient(args.ollama, args.llm_model) if args.ollama else None
-    vc = VoiceController(llm=llm)
+    names = None
+    try:                                     # "go to Andy" is checked against the face gallery
+        from ground.faces import Gallery
+
+        gallery = Gallery()
+        if len(gallery):
+            names = gallery.people
+            print(f"enrolled: {', '.join(gallery.people())}")
+    except Exception:  # noqa: BLE001 - numpy missing etc.: names just aren't checked
+        pass
+    vc = VoiceController(llm=llm, names=names)
     stt = None
     if not args.text:
         from .stt import Transcriber

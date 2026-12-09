@@ -33,9 +33,8 @@ from ground.voice.llm import INTENT_SCHEMA, intent_to_parsed
     ("rotate left by forty five degrees", "yaw", "yaw_deg", -45.0),
     ("turn around", "yaw", "yaw_deg", 180.0),
     ("follow me", "follow", "target", "pilot"),
-    ("follow the person in red", "follow", "target", "the person in red"),
-    ("go to Andy", "goto_person", "target", "Andy"),
-    ("fly over to sarah", "goto_person", "target", "Sarah"),
+    ("go to Andy", "goto_person", "target", "andy"),
+    ("fly over to sarah", "goto_person", "target", "sarah"),
     ("stop following", "stop_follow", None, None),
 ])
 def test_grammar(text, action, field, value):
@@ -50,9 +49,73 @@ def test_grammar_abort(text):
     assert parse(text).is_abort
 
 
-@pytest.mark.parametrize("text", ["what is the weather", "do a flip", "", "um"])
+@pytest.mark.parametrize("text", ["what is the weather", "do a flip", "", "um", "follow the person in red",
+                                  "go to the kitchen", "don't land", "come back"])
 def test_grammar_unknown(text):
     assert parse(text) is None
+
+
+@pytest.mark.parametrize("text,value", [
+    ("half a meter", "0.5 meter"), ("one and a half meters", "1.5 meters"), ("point five m", "0.5 m"),
+    ("twenty five cm", "25 cm"), ("one eighty", "180"), ("a hundred and twenty", "120"),
+    ("three quarters of a meter", "0.75 meter"), ("a couple of feet", "2 feet"), ("a foot", "1 foot"),
+    ("two point five", "2.5"), ("a little", "a little"),
+])
+def test_spoken_numbers(text, value):
+    from ground.voice.grammar import words_to_numbers
+    assert words_to_numbers(text) == value
+
+
+def test_phrase_set_grammar_is_never_wrong_and_covers_its_tier():
+    """The labelled set (ground/voice/eval_set.py): every grammar-tier phrase right, nothing ever WRONG."""
+    from ground.voice.eval_set import ENROLLED
+    from ground.voice.evaluate import evaluate
+
+    rep = evaluate(lambda: VoiceController(names=lambda: ENROLLED))
+    wrong = [(o.text, o.got) for o in rep.outcomes if o.verdict == "wrong"]
+    missed = [o.text for o in rep.outcomes if o.verdict == "missed" and o.tier == "grammar"]
+    assert wrong == [] and missed == []
+    assert rep.total("llm") >= 40
+
+
+def test_names_resolve_to_the_gallery():
+    vc = VoiceController(names=lambda: ["andy", "matt", "sam"])
+    for heard, want in [("go to Andie", "andy"), ("go to Mat", "matt"), ("find Sammy", "sam"),
+                        ("follow Andy", "andy")]:
+        r = vc.handle(heard)
+        assert r.commands and r.commands[0].target == want, (heard, r)
+    r = vc.handle("go to Bob")
+    assert r.commands == [] and "don't know Bob" in r.reply and "Andy" in r.reply
+    r = VoiceController(names=lambda: []).handle("go to Andy")
+    assert r.commands == [] and "enrolled" in r.reply
+
+
+def test_ambiguous_name_asks():
+    r = VoiceController(names=lambda: ["mia", "mya"]).handle("go to Miya")
+    assert r.commands == [] and r.reply.startswith("Did you mean")
+
+
+def test_one_command_at_a_time():
+    r = VoiceController().handle("go up and turn left")
+    assert r.commands == [] and "one command at a time" in r.reply.lower()
+    assert VoiceController().handle("move left then land").commands[0].action == "land"
+
+
+def test_whisper_silence_hallucination_is_ignored_quietly():
+    llm = FakeLLM({"action": "move", "forward_m": 1, "right_m": 0, "up_m": 0, "yaw_deg": 0, "reply": ""})
+    r = VoiceController(llm=llm).handle("Thank you.")
+    assert r.commands == [] and r.reply == "" and llm.calls == []
+
+
+def test_replies_say_what_is_being_sent():
+    assert VoiceController().handle("go left half a meter").reply == "Moving left 0.5 m."
+    assert VoiceController().handle("turn right 90 degrees").reply == "Turning right 90°."
+
+
+def test_llm_gets_the_enrolled_names():
+    c = OllamaClient()
+    c.names = ["andy", "sam"]
+    assert "Enrolled people: andy, sam" in c.build_request("x")["messages"][0]["content"]
 
 
 def test_go_to_direction_is_a_move_not_a_person():
@@ -191,3 +254,19 @@ def test_ollama_client_end_to_end(fake_ollama):
 def test_ollama_unreachable_is_safe():
     vc = VoiceController(llm=OllamaClient(host="http://127.0.0.1:9", timeout_s=0.5))
     assert vc.handle("nudge left toward the lamp").commands == []
+
+
+def test_evaluator_counts_a_wrong_llm_answer():
+    from ground.voice.evaluate import evaluate
+
+    cases = [("spin to face the window on your right", {"action": "yaw", "yaw": [60, 120]}, "llm"),
+             ("do a flip", {"action": "none"}, "llm")]
+    always_left = FakeLLM({"action": "move", "forward_m": 0, "right_m": -0.5, "up_m": 0, "yaw_deg": 0,
+                           "reply": "", "target": None})
+    rep = evaluate(lambda: VoiceController(llm=always_left, grammar=False), cases)
+    assert [o.verdict for o in rep.outcomes] == ["wrong", "wrong"]
+
+
+def test_evaluator_cli_grammar_only_passes():
+    from ground.voice.evaluate import main
+    assert main([]) == 0

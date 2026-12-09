@@ -127,7 +127,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 285 unit tests (arbiter, station, app + dashboard, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
+   uv run pytest              # 310 unit tests (arbiter, station, app + dashboard, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -225,7 +225,8 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 - [x] Gesture control: classifier + engine, full gesture flight in SITL
 - [ ] Gesture control with a real webcam (record sessions → regression tests)
 - [x] Voice (grammar + LLM tier) and MCP tools, flown in SITL
-- [ ] Voice with a real mic + Whisper/Ollama on Pablo
+- [x] Voice phrase set (217 phrasings, 0 wrong) + number words, Whisper name spellings, one-command-at-a-time
+- [ ] Voice with a real mic + Whisper/Ollama on Pablo (`python -m ground.voice.evaluate --ollama ...`)
 - [x] Single ground process + laptop dashboard (video, controls, voice, decision log), flown in SITL
 - [ ] Assembly, bring-up, first hover, vibration tuning
 - [ ] Gesture + voice on hardware

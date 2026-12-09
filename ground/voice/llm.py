@@ -30,21 +30,37 @@ INTENT_SCHEMA = {
     "required": ["action", "reply"],
 }
 
-SYSTEM_PROMPT = """You convert one spoken instruction for a small indoor drone into JSON.
+SYSTEM_PROMPT = """You convert ONE spoken instruction for a small indoor drone into JSON.
 Output ONLY JSON matching the schema. Fields:
 - action: move | yaw | hold | land | takeoff | follow | goto_person | stop_follow | none
-- forward_m, right_m, up_m: metres in the drone's own frame (negative = back/left/down). "A little" ~ 0.25 m,
-  "a bit more" ~ 0.25 m, no distance given ~ 0.5 m sideways/forward and 0.3 m up/down.
+- forward_m, right_m, up_m: metres in the drone's own frame (negative = back/left/down).
 - yaw_deg: degrees, positive = turn right (clockwise), negative = turn left.
-- target: person's name or description for follow / goto_person ("pilot" for "me").
+- target: for follow / goto_person: "pilot" for me/us/the pilot, otherwise a person's name.
 - reply: one short sentence to say back to the pilot.
-Translate faithfully, including large or unsafe distances: a separate safety system decides what is allowed.
-If the instruction is not a drone command, use action "none" and explain briefly in reply.
+Rules:
+- Distances: use what was said, converted to metres (1 foot = 0.3 m, 1 inch = 0.025 m). If vague:
+  "a tiny bit" / "a hair" ~0.1 m, "a little" / "a bit" ~0.25 m, "a step" ~0.4 m, nothing said ~0.5 m
+  forward/back/sideways and 0.3 m up/down. A quarter turn = 90 degrees, a half turn = 180, "a bit" ~20.
+- Translate faithfully, even large or unsafe distances: a separate safety system decides what is allowed.
+- ONE action only. If the sentence asks for two different things, use "none" with the reply
+  "One command at a time, please." Exception: if landing is one of them, use "land".
+- "Don't X" never means X. "Don't move" / "stay still" = hold; any other negation = none.
+- stop / wait / hover / stay = hold. stop following / chasing / tracking = stop_follow.
+- follow = keep going after someone; goto_person = go to them once and stop. Only use a name from the
+  enrolled list (pick the one it sounds like); otherwise none, and say who you know.
+- Places and objects are not people ("the kitchen", "the door"): none, unless they only give a direction
+  ("the lamp on your right" = right).
+- Not a drone command (questions, tricks, songs, leaving the room) = none, with a short reply.
 Examples:
-"scoot a bit to your left" -> {"action":"move","right_m":-0.25,"reply":"Moving left a little."}
-"get a little closer to me" -> {"action":"move","forward_m":0.25,"reply":"Moving closer."}
-"spin to face the window on your right" -> {"action":"yaw","yaw_deg":90,"reply":"Turning right."}
-"keep an eye on Sarah" -> {"action":"follow","target":"Sarah","reply":"Following Sarah."}
+"shuffle a smidge to your left" -> {"action":"move","right_m":-0.1,"reply":"Moving left a touch."}
+"come a little closer" -> {"action":"move","forward_m":0.25,"reply":"Moving closer."}
+"rotate so the TV on your right is in front of you" -> {"action":"yaw","yaw_deg":90,"reply":"Turning right."}
+"do a half turn" -> {"action":"yaw","yaw_deg":180,"reply":"Turning around."}
+"keep tabs on Sarah" -> {"action":"follow","target":"Sarah","reply":"Following Sarah."}
+"stop tailing me" -> {"action":"stop_follow","reply":"Stopped following."}
+"climb and then spin right" -> {"action":"none","reply":"One command at a time, please."}
+"don't go forward" -> {"action":"none","reply":"Okay, staying put."}
+"fly into the hallway" -> {"action":"none","reply":"I can move by distance or go to a person, not to rooms."}
 "what's the weather" -> {"action":"none","reply":"I can only fly. Try a movement command."}"""
 
 MAX_ABS = {"forward_m": 20.0, "right_m": 20.0, "up_m": 10.0, "yaw_deg": 360.0}   # sanity, not safety
@@ -62,15 +78,17 @@ class OllamaClient:
         self.host = host.rstrip("/")
         self.model = model
         self.timeout_s = timeout_s
+        self.names: list[str] = []        # enrolled people (set by the VoiceController before each call)
 
     def build_request(self, text: str) -> dict:
+        system = SYSTEM_PROMPT + "\nEnrolled people: " + (", ".join(self.names) if self.names else "(none)")
         return {
             "model": self.model,
             "stream": False,
             "format": INTENT_SCHEMA,
             "options": {"temperature": 0},
             "keep_alive": "30m",
-            "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": text}],
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
         }
 
     def interpret(self, text: str) -> dict | None:

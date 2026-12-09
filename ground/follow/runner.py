@@ -76,6 +76,9 @@ class BehaviorRunner:
         self._stop.set()
 
     def start(self, name: str, target: str | None = None) -> None:
+        target = (target or "").strip().lower() or None          # gallery names are lowercase
+        if name == "follow" and target in ("me", "us", "the pilot"):
+            target = "pilot"
         self.stop("replaced by a new behaviour")
         with self._lock:
             self._stop.clear()
@@ -147,7 +150,8 @@ class BehaviorRunner:
                 self._send(0.0, 0.0, 1.0)                            # brake while we wait to re-acquire
             elif name == "follow":
                 if tick - t_start > self.acquire_timeout_s:
-                    self._finish("lost", "nobody in view to follow")
+                    named = target not in (None, "pilot")
+                    self._finish("lost", f"{target} not in view" if named else "nobody in view to follow")
                     return
                 self._send(0.0, 0.0, 1.0)
             else:                                                    # goto_person: turn to look for them
@@ -168,8 +172,8 @@ class BehaviorRunner:
                     return tr
             if name == "follow":
                 return None
-        if name == "goto_person":
-            named = [tr for tr in tracks if tr.name == target]
+        if name == "goto_person" or (name == "follow" and target not in (None, "pilot")):
+            named = [tr for tr in tracks if tr.name == target]       # "follow Andy": only Andy will do
             return max(named, key=lambda tr: tr.det.area) if named else None
         stable = [tr for tr in tracks if tr.hits >= 3]
         if not stable:

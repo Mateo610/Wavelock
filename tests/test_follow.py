@@ -304,3 +304,23 @@ def test_overlay_draws_boxes_and_status():
     status = Status(state="following", behavior="follow", track_id=tr[0].id, distance_m=2.1, tracks=tr)
     out = draw(frame, Perception(t=0.0, detections=[d], frame=frame), status, 29.5)
     assert out.shape == (720, 1280, 3) and out.any()
+
+
+def test_follow_a_named_person_ignores_the_bigger_stranger(rig):
+    st, link, cam = rig
+    cam.dets = [Detection(x=0.2, y=0.1, w=0.3, h=0.85, score=0.9),                  # big, unnamed
+                Detection(x=0.65, y=0.25, w=0.08, h=0.7, score=0.9, name="andy")]
+    st.submit(Command(source="voice", action="follow", target="Andy"))             # capitalised by Whisper
+    assert wait_for(lambda: st.behaviors.status.state == "following")
+    locked = [t for t in st.behaviors.status.tracks if t.id == st.behaviors.status.track_id][0]
+    assert locked.name == "andy" and locked.det.x == pytest.approx(0.65)
+    assert st.behaviors.status.target == "andy"
+    st.behaviors.stop("test")
+
+
+def test_follow_named_person_not_in_view_says_who(rig):
+    st, link, cam = rig
+    cam.dets = [Detection(x=0.4, y=0.1, w=0.2, h=0.85, score=0.9)]
+    st.submit(Command(source="voice", action="follow", target="sam"))
+    assert wait_for(lambda: st.behaviors.status.state == "lost")
+    assert st.behaviors.status.detail == "sam not in view"

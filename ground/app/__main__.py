@@ -149,7 +149,8 @@ def _voice(args, station, gallery):
 
             return Transcriber(args.whisper, device=args.whisper_device, names=names)
 
-    return VoiceService(station, VoiceController(llm=llm), factory).load(background=True)
+    names = gallery.people if gallery is not None else None        # re-read: enrolment can change
+    return VoiceService(station, VoiceController(llm=llm, names=names), factory).load(background=True)
 
 
 def _camera(args, app, gallery) -> None:
