@@ -227,6 +227,11 @@ class Arbiter:
         h = self.limits.box_half_xy_m + 1e-9
         return abs(n - cx) <= h and abs(e - cy) <= h
 
+    def lock_status(self) -> tuple[str | None, float]:
+        """(source holding the priority lock, seconds left), or (None, 0) — for the dashboard."""
+        left = self._lock_until - self.clock()
+        return (self._lock_source, left) if self._lock_source and left > 0 else (None, 0.0)
+
     def refresh_lock(self, source: str) -> None:
         """Keep the priority lock while a continuous source (gamepad sticks) stays in control."""
         self._take_lock(source, self.clock())

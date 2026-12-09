@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavelock</title>
+<style>
+  :root {
+    --bg: #0d1014; --panel: #151a20; --line: #242c35; --text: #e6ebf0; --dim: #8b97a3;
+    --ok: #3ecf8e; --warn: #f2b43c; --bad: #f0554a; --accent: #4aa3ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px;
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
+  header h1 { font-size: 16px; margin: 0 10px 0 0; letter-spacing: .04em; }
+  .pill { padding: 3px 9px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line);
+          font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+  .pill.ok { border-color: var(--ok); color: var(--ok); }
+  .pill.warn { border-color: var(--warn); color: var(--warn); }
+  .pill.bad { border-color: var(--bad); color: var(--bad); }
+  .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 12px; padding: 12px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+            margin-bottom: 12px; }
+  section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim);
+               margin: 0 0 10px; font-weight: 600; }
+  .video { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 16/9; }
+  .video img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; align-items: center; }
+  button { font: inherit; color: var(--text); background: #1f2630; border: 1px solid var(--line);
+           border-radius: 8px; padding: 9px 14px; cursor: pointer; min-width: 64px; touch-action: manipulation; }
+  button:hover { border-color: #3a4552; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: #173a5c; border-color: var(--accent); }
+  button.danger { background: #4a1a17; border-color: var(--bad); }
+  button.go { background: #133a2a; border-color: var(--ok); }
+  button.small { padding: 4px 10px; min-width: 0; font-size: 12px; }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  #kill { background: var(--bad); border-color: #ff8a80; font-weight: 700; letter-spacing: .06em;
+          position: relative; overflow: hidden; min-width: 120px; }
+  #kill .fill { position: absolute; inset: 0; width: 0; background: rgba(0,0,0,.35); }
+  #kill span { position: relative; }
+  .pad { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; }
+  .pad button { min-width: 0; padding: 9px 0; }
+  .grid2 { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-family: var(--mono);
+           font-size: 13px; }
+  .grid2 .k { color: var(--dim); }
+  input[type=text], select { font: inherit; color: var(--text); background: #0f1317; border: 1px solid var(--line);
+           border-radius: 8px; padding: 9px 10px; }
+  input[type=text] { flex: 1; min-width: 140px; }
+  ul.log { list-style: none; margin: 0; padding: 0; font-family: var(--mono); font-size: 12px; max-height: 260px;
+           overflow: auto; }
+  ul.log li { padding: 3px 0; border-bottom: 1px solid #1c232b; }
+  .acc { color: var(--ok); } .rej { color: var(--bad); } .dim { color: var(--dim); }
+  .status-line { font-family: var(--mono); font-size: 13px; margin-top: 8px; min-height: 1.4em; }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #222b35;
+           border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px; font-family: var(--mono);
+           font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 92vw; }
+  #toast.show { opacity: 1; }
+  .hint { color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>WAVELOCK</h1>
+  <span id="p-link" class="pill">link …</span>
+  <span id="p-mode" class="pill">mode …</span>
+  <span id="p-alt" class="pill">alt …</span>
+  <span id="p-batt" class="pill">batt …</span>
+  <span id="p-flow" class="pill">flow …</span>
+  <span id="p-lock" class="pill" hidden></span>
+  <span class="spacer"></span>
+  <button id="kill" title="Hold to stop the motors instantly"><div class="fill"></div><span>HOLD: KILL</span></button>
+</header>
+
+<main>
+  <div>
+    <section>
+      <div class="tabs">
+        <button class="small on" data-view="/video.mjpg">Drone camera</button>
+        <button class="small" data-view="/gesture.mjpg" id="tab-gesture" hidden>Gesture webcam</button>
+      </div>
+      <div class="video"><img id="video" alt="video" src="/video.mjpg"></div>
+      <div class="status-line" id="behavior">—</div>
+    </section>
+
+    <section>
+      <h2>Flight</h2>
+      <div class="row">
+        <button id="takeoff" class="go">Take off</button>
+        <button data-cmd="hold" class="primary">Hold <span class="dim">(space)</span></button>
+        <button data-cmd="land" class="primary">Land <span class="dim">(L)</span></button>
+        <button data-cmd="abort" class="danger">Abort</button>
+      </div>
+      <div class="row">
+        <button id="follow">Follow me</button>
+        <select id="goto-name"><option value="">go to…</option></select>
+        <button id="goto">Go</button>
+        <button data-cmd="stop_follow">Stop</button>
+      </div>
+      <div class="row" style="gap:18px">
+        <div>
+          <div class="hint">move 0.5 m</div>
+          <div class="pad">
+            <span></span><button data-nudge='{"action":"move","dx":0.5}'>▲</button><span></span>
+            <button data-nudge='{"action":"move","dy":-0.5}'>◀</button>
+            <button data-cmd="hold">■</button>
+            <button data-nudge='{"action":"move","dy":0.5}'>▶</button>
+            <span></span><button data-nudge='{"action":"move","dx":-0.5}'>▼</button><span></span>
+          </div>
+        </div>
+        <div>
+          <div class="hint">height 0.3 m · turn 45°</div>
+          <div class="pad">
+            <button data-nudge='{"action":"yaw","yaw_deg":-45}'>⟲</button>
+            <button data-nudge='{"action":"move","dz":-0.3}'>Up</button>
+            <button data-nudge='{"action":"yaw","yaw_deg":45}'>⟳</button>
+            <span></span>
+            <button data-nudge='{"action":"move","dz":0.3}'>Dn</button>
+            <span></span>
+          </div>
+        </div>
+      </div>
+      <div class="hint">Every button goes through the same safety arbiter as the controller, voice and the LLM.</div>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2>Telemetry</h2>
+      <div class="grid2" id="telemetry"></div>
+    </section>
+
+    <section id="voice-panel">
+      <h2>Voice</h2>
+      <form class="row" id="say-form">
+        <input type="text" id="say" placeholder="e.g. go left 1 meter, follow me, land" autocomplete="off">
+        <button type="submit">Send</button>
+      </form>
+      <div class="row">
+        <button id="talk" title="Hold to talk into this computer's mic">🎙 Hold to talk</button>
+        <span class="hint" id="talk-hint"></span>
+      </div>
+      <ul class="log" id="voice-log"></ul>
+    </section>
+
+    <section>
+      <h2>Decisions</h2>
+      <ul class="log" id="decisions"></ul>
+    </section>
+
+    <section>
+      <h2>System</h2>
+      <div class="grid2" id="system"></div>
+      <h2 style="margin-top:12px">Flight controller</h2>
+      <ul class="log" id="fc"></ul>
+    </section>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const H = { "Content-Type": "application/json", "X-Wavelock": "1" };
+let state = null;
+
+function toast(msg, ok) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.style.borderColor = ok === undefined ? "" : ok ? "var(--ok)" : "var(--bad)";
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 3500);
+}
+
+async function post(path, body) {
+  try {
+    const r = await fetch(path, { method: "POST", headers: H, body: JSON.stringify(body || {}) });
+    const j = await r.json();
+    if (!r.ok) { toast(j.error || r.statusText, false); return j; }
+    if ("accepted" in j) toast((j.accepted ? "✓ " : "✗ ") + j.reason, j.accepted);
+    return j;
+  } catch (e) { toast("no connection to the ground app", false); }
+}
+const cmd = (action, extra) => post("/api/command", Object.assign({ action }, extra || {}));
+
+// ------------------------------------------------------------ buttons
+document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => cmd(b.dataset.cmd));
+document.querySelectorAll("[data-nudge]").forEach(b => b.onclick = () => post("/api/command", JSON.parse(b.dataset.nudge)));
+
+let confirmUntil = 0;
+$("takeoff").onclick = () => {
+  const now = Date.now();
+  if (now < confirmUntil) { confirmUntil = 0; cmd("arm_takeoff", { confirmed: true }); paintTakeoff(); return; }
+  confirmUntil = now + 5000; paintTakeoff();
+};
+function paintTakeoff() {
+  const left = Math.ceil((confirmUntil - Date.now()) / 1000);
+  const b = $("takeoff");
+  if (left > 0) { b.textContent = `Confirm take off (${left})`; b.classList.add("danger"); }
+  else { b.textContent = "Take off"; b.classList.remove("danger"); confirmUntil = 0; }
+}
+setInterval(paintTakeoff, 250);
+
+$("follow").onclick = () => cmd(state && state.behavior && state.behavior.active ? "stop_follow" : "follow");
+$("goto").onclick = () => {
+  const name = $("goto-name").value;
+  if (!name) return toast("pick an enrolled person (python -m ground.faces enroll …)", false);
+  cmd("goto_person", { target: name });
+};
+
+// kill: hold 0.6 s
+(function () {
+  const b = $("kill"), fill = b.querySelector(".fill"), HOLD = 600;
+  let t0 = 0, raf = 0;
+  const reset = () => { t0 = 0; cancelAnimationFrame(raf); fill.style.width = "0"; };
+  const tick = () => {
+    const p = Math.min(1, (performance.now() - t0) / HOLD);
+    fill.style.width = (p * 100) + "%";
+    if (p >= 1) { reset(); post("/api/kill"); return; }
+    raf = requestAnimationFrame(tick);
+  };
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); t0 = performance.now(); tick(); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, reset));
+})();
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.repeat) return;
+  if (e.code === "Space") { e.preventDefault(); cmd("hold"); }
+  if (e.key === "l" || e.key === "L") cmd("land");
+});
+
+// video: reconnect if the stream drops (app restarted, Wi-Fi blip)
+$("video").onerror = () => setTimeout(() => {
+  const on = document.querySelector("[data-view].on");
+  $("video").src = (on ? on.dataset.view : "/video.mjpg") + "?t=" + Date.now();
+}, 2000);
+
+// video tabs
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-view]").forEach(x => x.classList.remove("on"));
+  b.classList.add("on");
+  $("video").src = b.dataset.view + "?t=" + Date.now();
+});
+
+// ------------------------------------------------------------ voice
+$("say-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("say").value.trim();
+  if (!text) return;
+  $("say").value = "";
+  const r = await post("/api/say", { text });
+  if (r && r.reply) toast("drone: " + r.reply);
+};
+
+(function () {
+  const btn = $("talk"), hint = $("talk-hint");
+  if (!window.isSecureContext || !navigator.mediaDevices) {
+    btn.disabled = true;
+    hint.textContent = "laptop mic needs https or localhost (see docs/APP.md)";
+    return;
+  }
+  let ctx = null, stream = null, node = null, chunks = [], rate = 48000, active = false;
+  async function start(e) {
+    e.preventDefault();
+    if (active) return;
+    active = true; chunks = [];
+    try {
+      stream = stream || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      ctx = ctx || new AudioContext();
+      await ctx.resume();
+      rate = ctx.sampleRate;
+      const src = ctx.createMediaStreamSource(stream);
+      node = ctx.createScriptProcessor(4096, 1, 1);
+      node.onaudioprocess = (ev) => { if (active) chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0))); };
+      src.connect(node); node.connect(ctx.destination);
+      btn.classList.add("on"); btn.textContent = "● Listening… release to send";
+    } catch (err) { active = false; toast("mic: " + err.message, false); }
+  }
+  async function stop() {
+    if (!active) return;
+    active = false;
+    btn.classList.remove("on"); btn.textContent = "🎙 Hold to talk";
+    if (node) { node.disconnect(); node = null; }
+    const n = chunks.reduce((a, c) => a + c.length, 0);
+    if (n < rate * 0.25) return toast("too short: hold while you speak");
+    const all = new Float32Array(n); let o = 0;
+    for (const c of chunks) { all.set(c, o); o += c.length; }
+    const out = resample(all, rate, 16000);
+    hint.textContent = "transcribing…";
+    try {
+      const r = await fetch("/api/audio", { method: "POST", body: out.buffer,
+        headers: { "X-Wavelock": "1", "Content-Type": "application/octet-stream", "X-Sample-Rate": "16000" } });
+      const j = await r.json();
+      if (!r.ok) toast(j.error || r.statusText, false);
+      else toast((j.heard ? `"${j.heard}" → ` : "") + (j.reply || (j.results || []).map(x => x.reason).join("; ")),
+                 (j.results || []).every(x => x.accepted));
+    } catch (err) { toast("upload failed", false); }
+    hint.textContent = "";
+  }
+  function resample(x, from, to) {
+    if (from === to) return x;
+    const n = Math.floor(x.length * to / from), y = new Float32Array(n), k = from / to;
+    for (let i = 0; i < n; i++) {           // average over each output sample's span (cheap low-pass)
+      const a = Math.floor(i * k), b = Math.max(a + 1, Math.floor((i + 1) * k));
+      let s = 0; for (let j = a; j < b && j < x.length; j++) s += x[j];
+      y[i] = s / (b - a);
+    }
+    return y;
+  }
+  btn.addEventListener("pointerdown", start);
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => btn.addEventListener(ev, stop));
+})();
+
+// ------------------------------------------------------------ render
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ago = (t) => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? `${s.toFixed(0)}s` : `${(s / 60).toFixed(0)}m`; };
+function pill(id, text, cls) { const p = $(id); p.textContent = text; p.className = "pill " + (cls || ""); }
+function kv(el, rows) { el.innerHTML = rows.map(([k, v]) => `<span class="k">${esc(k)}</span><span>${v}</span>`).join(""); }
+
+function render(s) {
+  const L = s.link;
+  pill("p-link", L.connected ? `link ${L.heartbeat_age_s}s` : "NO LINK", L.connected ? "ok" : "bad");
+  pill("p-mode", `${L.mode}${L.armed ? " · ARMED" : ""}${s.station.manual ? " · manual" : ""}${s.station.taking_off ? " · taking off" : ""}`,
+       L.armed ? "warn" : "");
+  pill("p-alt", `alt ${L.alt_m.toFixed(2)} m`);
+  const bv = L.battery_v == null ? "—" : `${L.battery_v.toFixed(2)} V` + (L.battery_pct != null ? ` ${L.battery_pct}%` : "");
+  pill("p-batt", "batt " + bv, L.battery_pct != null && L.battery_pct < 25 ? "bad" : "");
+  pill("p-flow", L.flow_ready ? "flow ok" : `flow ${L.flow_quality}`, L.flow_ready ? "ok" : "warn");
+  const lock = $("p-lock");
+  lock.hidden = !s.station.lock;
+  if (s.station.lock) lock.textContent = `control: ${s.station.lock.source} ${s.station.lock.left_s}s`;
+
+  kv($("telemetry"), [
+    ["position", `N ${L.north_m.toFixed(2)}  E ${L.east_m.toFixed(2)} m (box ±${s.station.box_half_m})`],
+    ["heading", `${L.heading_deg}°`],
+    ["rangefinder", L.rangefinder_m == null ? "no data" : `${L.rangefinder_m.toFixed(2)} m ${L.rangefinder_ok ? "" : "(out of range)"}`],
+    ["flow quality", `${L.flow_quality}${L.flow_ready ? " ✓" : ""}`],
+    ["pre-arm", L.prearm_ok == null ? "unknown" : L.prearm_ok ? '<span class="acc">ok</span>' : '<span class="rej">failing</span>'],
+    ["EKF origin", L.origin_set ? "set" : '<span class="rej">not set</span>'],
+    ["last action", s.station.last_execution ? esc(s.station.last_execution[1]) : "—"],
+  ]);
+
+  const b = s.behavior;
+  let line = "camera features off";
+  if (s.video) line = `${s.video.fps} fps`;
+  if (b) {
+    line += ` · ${b.people} tracked`;
+    if (b.behavior) line += ` · ${b.behavior}${b.target ? " (" + b.target + ")" : ""}: ${b.state}`
+      + (b.distance_m != null ? ` ${b.distance_m} m` : "") + (b.detail && b.state !== "following" ? ` — ${b.detail}` : "");
+  }
+  $("behavior").textContent = line;
+  $("follow").textContent = b && b.active ? "Stop following" : "Follow me";
+  $("follow").disabled = !b; $("goto").disabled = !b;
+
+  const sel = $("goto-name"), names = s.faces.enrolled;
+  if (sel.dataset.names !== names.join(",")) {
+    sel.dataset.names = names.join(",");
+    sel.innerHTML = `<option value="">${names.length ? "go to…" : "nobody enrolled"}</option>` +
+      names.map(n => `<option ${n === s.faces.goto_default ? "selected" : ""}>${esc(n)}</option>`).join("");
+  }
+
+  $("decisions").innerHTML = s.recent.map(r =>
+    `<li><span class="dim">${ago(r.t)}</span> ${esc(r.source)} ${esc(r.action)} <span class="${r.accepted ? "acc" : "rej"}">${r.accepted ? "✓" : "✗"} ${esc(r.reason)}</span></li>`).join("");
+  $("fc").innerHTML = s.fc.map(m => `<li>${esc(m)}</li>`).join("") || '<li class="dim">—</li>';
+
+  const v = s.voice;
+  $("voice-panel").hidden = !v;
+  if (v) {
+    if (v.stt !== "ready") $("talk").disabled = true;
+    else if (window.isSecureContext && navigator.mediaDevices) $("talk").disabled = false;
+    if (v.stt !== "ready" && !$("talk-hint").textContent.startsWith("laptop")) $("talk-hint").textContent = `speech: ${v.stt}`;
+    else if (v.stt === "ready" && $("talk-hint").textContent.startsWith("speech")) $("talk-hint").textContent = "";
+    $("voice-log").innerHTML = v.history.map(h =>
+      `<li><span class="dim">${ago(h.t)} ${esc(h.via)}</span> "${esc(h.heard)}" → ${esc(h.reply)} ` +
+      h.results.map(x => `<span class="${x.accepted ? "acc" : "rej"}">${esc(x.action)}: ${esc(x.reason)}</span>`).join(" ") +
+      (h.total_ms != null ? ` <span class="dim">${h.total_ms} ms</span>` : "") + "</li>").join("");
+  }
+
+  $("tab-gesture").hidden = !s.gesture;
+  const rows = Object.entries(s.components).map(([k, v]) => [k, esc(v)]);
+  if (s.gesture) rows.push(["gesture", esc(`${s.gesture.status}${s.gesture.command_mode ? " · COMMAND MODE" : ""} ${s.gesture.last}`)]);
+  if (s.gamepad && s.gamepad.events.length) rows.push(["pad", esc(s.gamepad.events[0])]);
+  rows.push(["uptime", `${s.uptime_s} s`]);
+  kv($("system"), rows);
+}
+
+async function poll() {
+  try {
+    const r = await fetch("/api/state");
+    if (r.status === 401) { document.body.innerHTML = "<p style='padding:20px'>Open the dashboard URL the app printed (…?token=…).</p>"; return; }
+    state = await r.json();
+    render(state);
+  } catch (e) {
+    pill("p-link", "NO APP", "bad");
+  }
+  setTimeout(poll, 250);
+}
+poll();
+</script>
+</body>
+</html>

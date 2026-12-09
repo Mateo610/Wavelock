@@ -33,7 +33,8 @@ class CameraPerception:
 
     def close(self) -> None:
         self._stop.set()
-        self._thread.join(timeout=2)
+        if self._thread.is_alive():
+            self._thread.join(timeout=2)
         self.source.close()
 
     def _read(self) -> None:

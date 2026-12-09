@@ -214,12 +214,13 @@ def test_manual_locks_out_voice_and_gestures(tmp_path):
     assert d.accepted and not st.manual_active
 
 
-def test_buttons_ignored_during_takeoff_except_kill(tmp_path):
+def test_buttons_ignored_during_takeoff_except_land_and_kill(tmp_path):
     gc, st, link, pending = make(tmp_path, armed=False, mode="LOITER", z=0.0, rangefinder_m=0.1)
     press(gc, 0.0, "a")
     press(gc, 1.6, "a")                                      # takeoff job queued, not finished
-    press(gc, 1.7, "b")
-    assert not link.called("land")
+    press(gc, 1.7, "x")
+    press(gc, 1.75, "y")
+    assert not link.called("hold") and not link.called("set_mode") and not st.manual_active
     press(gc, 1.8, "leftshoulder", "rightshoulder")
     assert link.called("disarm")
 

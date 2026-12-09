@@ -7,6 +7,7 @@ Buttons (PlayStation names, SDL names in brackets):
   []                [x]                             hold: brake in GUIDED (also leaves manual)
   /\\               [y]                             toggle manual sticks (LOITER) <-> GUIDED hold
   Options           [start]                         follow the person in view on/off (needs a camera)
+  hold Create       [back]                          push-to-talk (voice, in the single ground app)
 Sticks only fly the drone in manual mode. Losing the controller in manual -> hold (brake in GUIDED).
 """
 
@@ -43,9 +44,10 @@ def _background(fn: Callable[[], None]) -> None:
 
 class GamepadController:
     def __init__(self, station, tuning: StickTuning = DEFAULT_TUNING, runner=_background,
-                 goto_target: str | None = None):
+                 goto_target: str | None = None, on_talk: Callable[[bool], None] | None = None):
         self.station = station
         self.goto_target = goto_target.lower() if goto_target else None   # Options = go to this person
+        self.on_talk = on_talk             # push-to-talk: called True on Create press, False on release
         self.tuning = tuning
         self.runner = runner               # takeoff blocks ~10-20 s: run it off the input loop
         self._prev: frozenset[str] = frozenset()
@@ -59,6 +61,8 @@ class GamepadController:
     # ------------------------------------------------------------------ main entry
     def update(self, f: Frame) -> None:
         if not f.connected:
+            if self.on_talk is not None and "back" in self._prev:
+                self.on_talk(False)
             self._lost("controller disconnected")
             self._prev = frozenset()
             self._a_down_since = None
@@ -73,6 +77,12 @@ class GamepadController:
             self._event("KILL")
             self._prev = f.buttons
             return
+
+        if self.on_talk is not None:
+            if "back" in pressed:
+                self.on_talk(True)
+            elif "back" in self._prev - f.buttons:
+                self.on_talk(False)
 
         if "b" in pressed:
             self._submit("land")
@@ -139,8 +149,8 @@ class GamepadController:
             self.runner(go)
 
     def _submit(self, action: str, confirmed: bool = False, target: str | None = None) -> None:
-        if self._busy.is_set() and action != "arm_takeoff":
-            self._event(f"{action}: ignored, takeoff in progress (use L1+R1 to kill)")
+        if self._busy.is_set() and action not in ("arm_takeoff", "land"):
+            self._event(f"{action}: ignored, takeoff in progress (O = land, L1+R1 = kill)")
             return
         d = self.station.submit(Command(source="pilot_ui", action=action, confirmed=confirmed, target=target))
         self._event(f"{action}: {'OK' if d.accepted else 'REFUSED'} - {d.reason}")

@@ -108,7 +108,8 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 ├── ground/              # ground software
 │   ├── link/            # MAVLink wrapper (same code for SITL and the real drone)
 │   ├── arbiter/         # safety core
-│   ├── gesture/  voice/  follow/  mcp_server/  video/  ui/
+│   ├── app/             # the single ground process + laptop dashboard (docs/APP.md)
+│   ├── gesture/  voice/  follow/  faces/  gamepad/  mcp_server/  video/
 ├── tests/
 └── media/               # demo clips, plots
 ```
@@ -126,7 +127,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 262 unit tests (arbiter, station, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
+   uv run pytest              # 285 unit tests (arbiter, station, app + dashboard, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -134,6 +135,13 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    uv run python -m ground.cli --url tcp:127.0.0.1:5760
    ```
    Takeoff → 0.5 m square on "voice" commands → the arbiter refusing a 5 m dash, a ceiling breach and a low-confidence gesture → land.
+
+   **Or run everything at once** — one process, one MAVLink connection, a dashboard on the laptop/phone ([ground app guide](docs/APP.md)):
+   ```bash
+   uv sync --extra vision --extra gamepad --extra voice --extra mcp
+   uv run python -m ground.app --url tcp:127.0.0.1:5760      # prints http://pablo:8080/?token=...
+   ```
+   The single-purpose tools below test one input at a time:
    Fly it with gestures instead (scripted hands, no webcam needed):
    ```bash
    uv run python -m ground.gesture.replay --demo --url tcp:127.0.0.1:5760
@@ -156,7 +164,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    ```bash
    uv run python -m ground.faces enroll andy photos/andy*.jpg --consent && uv run python -m ground.faces webcam
    ```
-4. Run the 17 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, 7 gamepad flights incl. kill and "Pablo dies mid-stick", and 3 closed-loop follow flights on a virtual camera):
+4. Run the 19 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, 7 gamepad flights incl. kill and "Pablo dies mid-stick", 3 closed-loop follow flights on a virtual camera, and 2 flights through the dashboard API incl. land cancelling a takeoff):
    ```bash
    WAVELOCK_SITL=tcp:127.0.0.1:5760 uv run pytest -m sitl -s
    ```
@@ -193,11 +201,13 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 | "Go to Andy" with someone else in view | searched, skipped the wrong person, arrived **2.16 m** away, facing him |
 | Pablo dies while the stick is held full forward | ArduPilot lands by itself after **~1.1 m** of drift |
 | Lost target | braked to **0.02 m/s** and held |
+| Land pressed during the takeoff climb | takeoff cancelled: ALT_HOLD → LAND → disarmed, never GUIDED |
 
 ---
 
 ## Safety & privacy
 
+- **One station, one arbiter:** the ground app runs every input in one process against one thread-safe station, so priorities hold across inputs; land/abort/kill cancel a takeoff in progress. The dashboard needs a token, and MCP stays on localhost.
 - **Pilot override always wins:** the PS controller's L1+R1 kill, plus hold, land and manual sticks, outrank every gesture, voice, LLM and follow command. If Pablo or the link dies, ArduPilot itself lands within 3 s (no RC receiver, so this is the failsafe that matters, and it's SITL-tested at full stick).
 - **Indoor limits:** ≤ 0.5 m/s, ≤ 2 m altitude, safety box around the takeoff point, ≥ 1.5 m from people, ducted props.
 - **Every failsafe lands** (link loss, ground-station loss, low battery, bad position estimate). No return-to-launch indoors.
@@ -216,6 +226,7 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 - [ ] Gesture control with a real webcam (record sessions → regression tests)
 - [x] Voice (grammar + LLM tier) and MCP tools, flown in SITL
 - [ ] Voice with a real mic + Whisper/Ollama on Pablo
+- [x] Single ground process + laptop dashboard (video, controls, voice, decision log), flown in SITL
 - [ ] Assembly, bring-up, first hover, vibration tuning
 - [ ] Gesture + voice on hardware
 - [ ] Follow me / "go to Andy" on hardware

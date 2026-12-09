@@ -17,10 +17,11 @@ It runs headless, so plain SSH is fine. Ubuntu supports PS4/PS5 pads out of the 
 |---|---|---|
 | **L1 + R1 together** | **KILL: motors stop now** | Any mode, any time, even mid-takeoff. The drone falls, so it's a last resort. |
 | **Hold ✕ for 1.5 s** | Take off to 1 m | Only when disarmed. Holding it *is* the confirmation step. |
-| **○** | Land | Also leaves manual mode. |
+| **○** | Land | Also leaves manual mode. Works during takeoff too: it cancels the climb and lands. |
 | **□** | Hold (brake) | Leaves manual mode and switches back to GUIDED. |
 | **△** | Manual sticks on/off | On: LOITER. Off: back to GUIDED and brake. |
-| **Options** | Follow the person in view on/off | Needs a camera: run `python -m ground.follow.live` ([FOLLOW.md](FOLLOW.md)). |
+| **Options** | Follow the person in view on/off | Needs a camera: run `python -m ground.app` or `ground.follow.live` ([FOLLOW.md](FOLLOW.md)). |
+| **Hold Create** | Push-to-talk | In `ground.app --mic`, with a mic on Pablo ([APP.md](APP.md)). |
 | Left stick ↑↓ | Climb / descend | Centred = hold altitude |
 | Left stick ←→ | Yaw | About 50°/s at full stick |
 | Right stick | Move forward/back/left/right | Speed request, max about 0.3 m/s. **Let go = it stops and holds position.** |

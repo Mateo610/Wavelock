@@ -51,6 +51,8 @@ class VehicleState(BaseModel):
     origin_set: bool = False
     prearm_ok: bool | None = None   # from SYS_STATUS pre-arm health bit; None = unknown
     takeoff_xy: tuple[float, float] | None = None   # session-box center (set at takeoff)
+    battery_v: float | None = None  # pack voltage (display only; ArduPilot's battery failsafe acts on it)
+    battery_pct: int | None = None
 
     @property
     def alt(self) -> float:

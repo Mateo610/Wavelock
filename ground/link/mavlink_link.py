@@ -149,6 +149,9 @@ class MavLink:
                 bit = M.MAV_SYS_STATUS_PREARM_CHECK
                 if msg.onboard_control_sensors_present & bit:
                     s.prearm_ok = bool(msg.onboard_control_sensors_health & bit)
+                if msg.voltage_battery not in (0, 65535):
+                    s.battery_v = msg.voltage_battery / 1000.0
+                s.battery_pct = msg.battery_remaining if msg.battery_remaining >= 0 else None
             elif t == "GPS_GLOBAL_ORIGIN":
                 s.origin_set = True
             elif t == "STATUSTEXT":
@@ -237,30 +240,50 @@ class MavLink:
             self.rc_sticks(throttle=pwm)
 
     def takeoff_assisted(self, alt: float, handover_alt: float = 0.5, climb_pwm: int = 1800,
-                         timeout: float = 30.0) -> tuple[bool, str]:
+                         timeout: float = 30.0, cancel=None) -> tuple[bool, str]:
         """Flow-only takeoff. ArduPilot refuses to arm in GUIDED without a position estimate
         ("Need Position Estimate") and flow can't give one on the ground, so:
         ALT_HOLD arm -> climb on RC-override throttle -> GUIDED once flow is healthy -> climb to alt.
 
         SITL-verified. On the real drone, use the pilot-assisted version first (pilot climbs in ALT_HOLD on
         the radio and flips to GUIDED); validate this automatic path on hardware before relying on it.
+
+        `cancel` (threading.Event): set it to abandon the takeoff (land/abort/kill came in). We then centre
+        the sticks and change NO mode, so the LAND (or disarm) that cancelled us stands.
         """
+        class Cancelled(Exception):
+            pass
+
+        def check():
+            if cancel is not None and cancel.is_set():
+                raise Cancelled
+
         def pump(pwm, secs):
             end = time.monotonic() + secs
             while time.monotonic() < end:
+                check()
                 self.rc_throttle(pwm)
                 time.sleep(0.1)
 
+        try:
+            return self._takeoff_steps(alt, handover_alt, climb_pwm, timeout, pump, check)
+        except Cancelled:
+            self.neutral_sticks()
+            return False, "takeoff cancelled"
+
+    def _takeoff_steps(self, alt, handover_alt, climb_pwm, timeout, pump, check) -> tuple[bool, str]:
         self.set_mode("ALT_HOLD")
         if not self.wait_for(lambda s: s.mode == "ALT_HOLD", 3):
             return False, "could not enter ALT_HOLD"
         pump(1000, 1.0)                                   # throttle low to arm
+        check()
         self.arm()
         if not self.wait_for(lambda s: s.armed, 5):
             self.rc_throttle(0)
             return False, f"arm refused: {self.statustext[-2:]}"
         end = time.monotonic() + timeout
         while time.monotonic() < end:
+            check()
             s = self.snapshot()
             if s.alt >= handover_alt and s.rangefinder_ok and s.flow_ok_since is not None:
                 break
@@ -272,15 +295,18 @@ class MavLink:
             self.rc_throttle(0)
             return False, "climb timeout (flow/rangefinder never healthy) — landing"
         pump(1500, 0.5)                                   # hold altitude
+        check()
         self.set_mode("GUIDED")
         end = time.monotonic() + 3
         while time.monotonic() < end and self.snapshot().mode != "GUIDED":
+            check()
             self.rc_throttle(1500)
             time.sleep(0.1)
         self.rc_throttle(0)                               # hand the throttle back
         if self.snapshot().mode != "GUIDED":
             self.land()
             return False, "GUIDED handover refused — landing"
+        check()
         climb = alt - self.snapshot().alt
         if climb > 0.05:
             self.move_body(0, 0, -climb)

@@ -60,16 +60,26 @@ class BehaviorRunner:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._ended = True                   # this run's end has been recorded (status + event)
 
     # ------------------------------------------------------------------ control
     @property
     def active(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
+    @property
+    def stopping(self) -> bool:
+        return self._stop.is_set()
+
+    def request_stop(self) -> None:
+        """Non-blocking: the loop sends nothing more and exits at its next check."""
+        self._stop.set()
+
     def start(self, name: str, target: str | None = None) -> None:
         self.stop("replaced by a new behaviour")
         with self._lock:
             self._stop.clear()
+            self._ended = False
             self.status = Status(state="acquiring" if name == "follow" else "searching",
                                  behavior=name, target=target)
             self.ctl.reset()
@@ -79,16 +89,18 @@ class BehaviorRunner:
         self._event(f"{name} started" + (f" ({target})" if target else ""))
 
     def stop(self, reason: str = "stopped") -> None:
+        """Stop and wait for the loop to end. Safe to call any time, from any thread, more than once."""
         t = self._thread
-        if t is None or not t.is_alive():
+        if t is None or self._ended:
             return
         if threading.current_thread() is t:          # our own final hold coming back through the station:
             return                                   # _finish already set the status and stop flag
         self._stop.set()
         t.join(timeout=2.0)
-        if self.status.state not in ("arrived", "lost"):
-            self.status.state = "stopped"
-        self.status.detail = reason
+        if self._ended:                              # it finished on its own (arrived / lost) meanwhile
+            return
+        self._ended = True
+        self.status.state, self.status.detail = "stopped", reason
         self._event(f"behaviour stopped: {reason}")
 
     # ------------------------------------------------------------------ loop
@@ -165,12 +177,15 @@ class BehaviorRunner:
         return max(stable, key=lambda tr: tr.det.area - abs(tr.det.cx - 0.5) * 0.2)   # biggest, near centre
 
     def _send(self, vx: float, yaw_rate: float, confidence: float) -> None:
+        if self._stop.is_set():
+            return
         d = self.station.submit(Command(source="follow", action="velocity", vx=vx, vy=0.0, vz=0.0,
                                         yaw_rate=yaw_rate, confidence=confidence))
         if not d.accepted:
             self.status.detail = d.reason
 
     def _finish(self, state: str, detail: str, hold: bool = True) -> None:
+        self._ended = True
         self.status.state, self.status.detail = state, detail
         self._event(f"{state}: {detail}")
         self._stop.set()
