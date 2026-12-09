@@ -1,5 +1,5 @@
 """
-Parametric 3" ducted indoor drone frame — v0.5
+Parametric 3" ducted indoor drone frame — v0.5.1
 Generates STL + STEP for every printed part, test coupons, an arm stiffness
 analysis and automatic fit/clearance checks.
 
@@ -15,7 +15,7 @@ import os
 
 import cadquery as cq
 
-VERSION = "0.5"
+VERSION = "0.5.1"
 
 # ----------------------------------------------------------------------------
 # PARAMETERS
@@ -24,7 +24,9 @@ PARAMS = {
     # --- Props & ducts (Gemfan D76) ---
     "prop_d": 76.0,
     "tip_gap": 1.75,
-    "duct_wall": 1.2,          # 3 perimeters @ 0.4
+    "duct_wall": 1.2,          # 3 perimeters @ 0.4: base band (sets the footprint / motor spacing)
+    "duct_wall_thin": 0.8,     # v0.5.1: 2 perimeters for the wall between the base band and the lip
+    "duct_inlet_chamfer": 1.0, # v0.5.1: rounded-off inlet edge at the top of the bore
     "duct_h": 22.0,            # MEASURE prop plane height on real motor+prop
     "duct_lip_w": 2.0,         # v0.4: stiffer lip (was 1.5)
     "duct_lip_h": 2.5,         # v0.4 (was 2.0)
@@ -34,7 +36,7 @@ PARAMS = {
     # --- Wiring (v0.3) ---
     "wire_notch_w": 4.5,       # gap in the bottom of each duct wall for motor wires
     "wire_notch_h": 3.0,
-    "wire_notch_offset": 5.5,  # lateral offset from arm centerline (beside the inner duct tab)
+    "wire_notch_offset": 6.0,  # lateral offset from arm centerline (v0.5.1: 5.5 -> 6.0, clear of the tab)
     "tie_notch_r": 46.0,       # radius (from center) of zip-tie notches on arm edges
     "xt30_w": 10.5, "xt30_h": 5.5,   # MEASURE XT30 body (lead notch in deck rear)
 
@@ -236,23 +238,50 @@ def main_plate():
     return body
 
 
+def _duct_body(hgt):
+    """Wall + base band + lip as ONE revolved profile (v0.5.1).
+
+    v0.5 built the duct from unions and cuts of coincident cylinders, which left 298 non-manifold edges
+    in the STL (slicers complain). A single revolved cross-section can't do that. Cross-section (r, z):
+      base band  1.2 x 2.5 at the bottom (same footprint as before, the tabs join here)
+      wall       0.8 thick up to the lip (was 1.2 all the way)
+      lip        a hollow box ring: 45 deg web out to the old lip radius, outer skirt, top cap. Stiffer
+                 for its weight than the old solid 2.0 x 2.5 block, and the 45 deg underside prints
+                 without supports (the old lip was a 2 mm flat overhang).
+      inlet      the top inner edge is chamfered (a small bellmouth)."""
+    ri = P["duct_id"] / 2
+    w0, t, c = P["duct_wall"], P["duct_wall_thin"], P["duct_inlet_chamfer"]
+    band_h, lip_h = P["duct_tab_t"], P["duct_lip_h"]
+    r_lip = ri + w0 + P["duct_lip_w"]
+    z_flare = hgt - lip_h - (r_lip - ri - t)
+    outer = [(ri, 0), (ri + w0, 0), (ri + w0, band_h), (ri + t, band_h + (w0 - t)),
+             (ri + t, z_flare), (r_lip, hgt - lip_h), (r_lip, hgt), (ri + c, hgt), (ri, hgt - c)]
+    body = cq.Workplane("XZ").polyline(outer).close().revolve(360, (0, 0, 0), (0, 1, 0))
+    d45 = t * math.sqrt(2)
+    void = [(ri + t, z_flare + d45), (r_lip - t, hgt - lip_h + d45 - t), (r_lip - t, hgt - t),
+            (ri + t, hgt - t)]
+    return body.cut(cq.Workplane("XZ").polyline(void).close().revolve(360, (0, 0, 0), (0, 1, 0)))
+
+
 def duct():
-    idr, odr, hgt = P["duct_id"] / 2, P["duct_od"] / 2, P["duct_h"]
-    d = cq.Workplane("XY").circle(odr).circle(idr).extrude(hgt)
-    d = d.union(cq.Workplane("XY").workplane(offset=hgt - P["duct_lip_h"])
-                .circle(odr + P["duct_lip_w"]).circle(idr).extrude(P["duct_lip_h"]))
-    tab_len = P["tab_hole_r"] + 3.5 - idr
+    ri, hgt = P["duct_id"] / 2, P["duct_h"]
+    d = _duct_body(hgt)
+    r0 = ri + P["duct_wall"] / 2                # tabs start inside the base band: no touching faces
     for s in SPOKE_ANGLES:
-        cx, cy = polar(idr + tab_len / 2, s)
-        tab = (cq.Workplane("XY").center(cx, cy).rect(tab_len, P["duct_tab_w"]).extrude(P["duct_tab_t"])
-               .rotate((cx, cy, 0), (cx, cy, 1), s))
         hx, hy = polar(P["tab_hole_r"], s)
-        d = d.union(tab).cut(cq.Workplane("XY").center(hx, hy).circle(P["m2_clear"] / 2).extrude(P["duct_tab_t"]))
-    d = d.cut(cq.Workplane("XY").circle(idr).extrude(hgt))
-    # wire notch: where the duct wall crosses the arm (toward center), beside the inner tab
-    ang = 180 + math.degrees(math.atan2(P["wire_notch_offset"], idr))
-    nx, ny = polar(idr + P["duct_wall"] / 2, ang)
-    notch = (cq.Workplane("XY").center(nx, ny).rect(P["duct_wall"] * 4, P["wire_notch_w"]).extrude(P["wire_notch_h"])
+        L = P["tab_hole_r"] - r0
+        cx, cy = polar(r0 + L / 2, s)
+        tab = (cq.Workplane("XY").center(cx, cy).rect(L, P["duct_tab_w"]).extrude(P["duct_tab_t"])
+               .rotate((cx, cy, 0), (cx, cy, 1), s))
+        tab = tab.union(cq.Workplane("XY").center(hx, hy).circle(P["duct_tab_w"] / 2).extrude(P["duct_tab_t"]))
+        d = d.union(tab)
+        d = d.cut(cq.Workplane("XY").center(hx, hy).circle(P["m2_clear"] / 2).extrude(P["duct_tab_t"] + 1)
+                  .translate((0, 0, -0.5)))
+    # wire notch through the base band where the motor wires leave along the arm, beside the inner tab
+    ang = 180 + math.degrees(math.atan2(P["wire_notch_offset"], ri))
+    nx, ny = polar(ri + P["duct_wall"] / 2, ang)
+    notch = (cq.Workplane("XY").center(nx, ny).rect(P["duct_wall"] * 5, P["wire_notch_w"])
+             .extrude(P["wire_notch_h"] + 0.5).translate((0, 0, -0.5))
              .rotate((nx, ny, 0), (nx, ny, 1), ang))
     return d.cut(notch)
 
@@ -287,8 +316,10 @@ def top_deck():
     return deck
 
 
-def battery_pad():
-    """TPU anti-slip pad for the top deck: same outline + strap slots, ridges across Y."""
+def battery_pad(stop_shift=0.0):
+    """TPU anti-slip pad for the top deck: same outline + strap slots, ridges across Y.
+    stop_shift: move the battery stop (mm, + = forward). The stop position comes from the CG model, which
+    uses the battery's catalogue size and weight; printed ±2 mm variants let you pick by balancing."""
     xf, xr = P["deck_x_front"], P["deck_x_rear"]
     cx, L = (xf + xr) / 2, xf - xr
     pad = cq.Workplane("XY").center(cx, 0).rect(L - 2, P["batt_w"] + 6).extrude(1.0)
@@ -299,7 +330,7 @@ def battery_pad():
         x += 3.0
     pad = pad.cut(prop_keepout(4.0))
     # battery locator stop at the battery's rear end (from the CG solve)
-    stop_x = P["batt_x_solved"] - P["batt_l"] / 2 - 1.0
+    stop_x = P["batt_x_solved"] - P["batt_l"] / 2 - 1.0 + stop_shift
     if xr + 1 < stop_x < xf - 1:
         pad = pad.union(cq.Workplane("XY", origin=(0, 0, 1.0)).center(stop_x, 0).rect(2.0, P["batt_w"]).extrude(3.0))
     sx, sy = P["strap_slot"]
@@ -391,9 +422,7 @@ def coupon_arm():
 
 
 def coupon_duct_ring():
-    idr, odr = P["duct_id"] / 2, P["duct_od"] / 2
-    ring = cq.Workplane("XY").circle(odr).circle(idr).extrude(8)
-    return ring.union(cq.Workplane("XY").workplane(offset=6).circle(odr + P["duct_lip_w"]).circle(idr).extrude(2))
+    return _duct_body(11.0)          # same base band, thin wall and hollow lip, just short
 
 
 # ----------------------------------------------------------------------------
@@ -537,6 +566,19 @@ def camera_top_z(tilt):
 # ----------------------------------------------------------------------------
 # BUILD, EXPORT, REPORT
 # ----------------------------------------------------------------------------
+def mesh_check(stl):
+    """What a slicer sees: one closed body, every edge shared by exactly two triangles."""
+    try:
+        import numpy as np
+        import trimesh
+    except ImportError:
+        return {"checked": False}
+    m = trimesh.load(stl, process=True)
+    _, counts = np.unique(m.edges_sorted, axis=0, return_counts=True)
+    return {"checked": True, "watertight": bool(m.is_watertight),
+            "non_manifold_edges": int((counts != 2).sum()), "shells": len(m.split(only_watertight=False))}
+
+
 def export(name, wp, material, qty=1):
     stl = os.path.join(OUT, f"{name}.stl")
     cq.exporters.export(wp, stl, tolerance=0.05, angularTolerance=0.1)
@@ -544,8 +586,11 @@ def export(name, wp, material, qty=1):
     vol = wp.val().Volume() / 1000.0
     rho = P["rho_petg_cf"] if material == "PETG-CF" else P["rho_tpu"]
     fill = P["fill_plate"] if material == "PETG-CF" else P["fill_tpu"]
+    mesh = mesh_check(stl)
+    if mesh.get("checked") and (not mesh["watertight"] or mesh["non_manifold_edges"]):
+        raise SystemExit(f"{name}.stl is not a clean closed mesh: {mesh}")
     return {"part": name, "material": material, "qty": qty, "solid_volume_cm3": round(vol, 2),
-            "est_weight_g_each": round(vol * rho * fill, 1)}
+            "est_weight_g_each": round(vol * rho * fill, 1), "mesh": mesh}
 
 
 def assembly():
@@ -575,6 +620,8 @@ if __name__ == "__main__":
            export("duct", duct(), "TPU", 4),
            export("top_deck", top_deck(), "PETG-CF"),
            export("battery_pad", battery_pad(), "TPU"),
+           export("battery_pad_stop_back2", battery_pad(-2.0), "TPU", 0),
+           export("battery_pad_stop_fwd2", battery_pad(2.0), "TPU", 0),
            export("flow_mount", flow_mount(), "TPU")]
     for tilt in P["cam_tilts"]:
         rep.append(export(f"camera_mount_tilt{tilt:02d}", camera_mount(tilt), "TPU", 0))

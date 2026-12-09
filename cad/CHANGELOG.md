@@ -1,5 +1,14 @@
 # Frame changelog
 
+## v0.5.1 — printable, lighter ducts
+- **Fixed: `duct.stl` had 298 non-manifold edges** (slicers flag it). It was built from unions and cuts of coincident cylinders. The duct is now ONE revolved cross-section plus the tabs, and every exported STL is checked watertight with 0 non-manifold edges (the build stops if not).
+- **Lighter duct: 10.0 → 7.6 g each (−9.6 g for four).** The wall is 0.8 mm (2 perimeters) between a 1.2 × 2.5 mm base band (same footprint, so the plate, motor spacing and every clearance check are unchanged) and the lip.
+- **Hollow box-section lip:** same 3.2 mm outer radius as before, but a closed ring with a void (a 45° web, outer skirt and top cap) instead of a solid 2.0 × 2.5 block. It's stiffer for its weight, and the 45° underside prints without supports (the old lip was a 2 mm flat overhang).
+- **Inlet chamfer** (1 mm) on the top inner edge of the bore: a small bellmouth.
+- **Tabs** have rounded ends; the wire notch moved 0.5 mm outward (6.0 mm off the arm line) so it no longer nicks the inner tab.
+- **Battery pad variants** `battery_pad_stop_back2` / `_fwd2`: the stop 2 mm either side of the CG solution, for when the real battery's length or weight differs from the catalogue value.
+- All other STLs are byte-identical to v0.5 (plate, deck, mounts, nominal pad): no reprint needed. Printed frame ~63.9 g, takeoff ~211.6 g. Checks: all pass.
+
 ## v0.5 — no RC receiver
 - RC receiver dropped (MAVLink now rides the Wyvern's wfb-ng link). Removed its 2.2 g from the CG model → solved battery position moves **1 mm rearward** (center X = +4.5 mm, rear end X = −33.0 mm), so the **battery pad stop moved 1 mm**. Reprint only `battery_pad.stl` if you already printed v0.4.
 - The rear zip-tie slot pairs on the top deck now hold the Wyvern's two dipole antennas (geometry unchanged).

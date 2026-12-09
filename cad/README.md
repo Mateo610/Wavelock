@@ -1,4 +1,4 @@
-# Frame CAD — v0.5 (parametric, CadQuery)
+# Frame CAD — v0.5.1 (parametric, CadQuery)
 
 All parts come from `drone_frame.py`. **Change numbers in `PARAMS`, rerun, reprint.** Never hand-edit the STLs.
 
@@ -8,17 +8,17 @@ python cad/drone_frame.py     # → cad/out/*.stl, *.step, report.json
 python cad/render.py          # → cad/out/preview_*.png
 ```
 
-## Key numbers (v0.5) — all from `out/report.json`
+## Key numbers (v0.5.1) — all from `out/report.json`
 | Item | Value |
 |---|---|
-| Duct inner / outer diameter | 79.5 / 81.9 mm |
+| Duct inner diameter / wall | 79.5 mm / 1.2 mm base band, 0.8 mm wall, hollow 3.2 mm lip |
 | Wheelbase (diagonal motor to motor) | **138.8 mm** |
 | Arm: plate 3 mm, 12 mm wide (18 mm at root), 3 × 8 mm rib underneath | first bending mode **~440 Hz** cantilever-only (v0.1: ~110 Hz) |
 | Arm tip deflection at 3 N | 0.03 mm (v0.1: 0.47 mm) |
 | Structure | Closed ring frame: perimeter bumper bars link neighboring spoke tabs |
 | Plate footprint | 193 × 193 mm (fits 256 × 256 bed) |
-| Est. printed frame | ~73.5 g |
-| Est. takeoff weight (3S 650) | **~221.2 g** (29 g under 250 g) |
+| Est. printed frame | ~63.9 g (ducts 7.6 g each, were 10.0 g) |
+| Est. takeoff weight (3S 650) | **~211.6 g** (38 g under 250 g) |
 | Battery position (solved for CG) | center X = +4.5 mm; **rear end against the pad stop** (X = −33.0 mm) |
 | CG | on the motor centroid (±0.0 mm), ~15 mm above plate top |
 | Fit checks | 14/14 pass (incl. bumper ↔ duct walls) — camera, nose, flow sensor height, board corners, duct gaps, rib vs screw heads, CG X/Y, battery vs props, battery vs camera at 0/10/20° |
@@ -27,14 +27,15 @@ python cad/render.py          # → cad/out/preview_*.png
 | File | Material | Qty | Orientation on the bed | Notes |
 |---|---|---|---|---|
 | `main_plate.stl` | PETG-CF | 1 | **Top face DOWN** (ribs pointing up) | Motor pads print flat on the bed. 4–5 walls, 40–50% gyroid |
-| `duct.stl` | TPU 95A–98A | 4 | Tabs down | 3 walls (1.2 mm), slow |
+| `duct.stl` | TPU 95A–98A | 4 | Tabs down (base band on the bed) | 3 walls, 100% infill, slow (~25 mm/s). No supports: the lip underside is 45°. The lip is a hollow ring by design (a sealed void inside); the slicer fills around it. Every STL is checked watertight with 0 non-manifold edges on export |
 | `top_deck.stl` | PETG-CF | 1 | Flat | 3 walls, 30% infill |
-| `battery_pad.stl` | TPU | 1 | Flat, ridges up | Anti-slip; sits on the deck under the battery |
+| `battery_pad.stl` | TPU | 1 | Flat, ridges up | Anti-slip; sits on the deck under the battery. The stop's position comes from the CG model |
+| `battery_pad_stop_back2.stl` / `_fwd2.stl` | TPU | 1 each | Flat, ridges up | Same pad with the stop 2 mm further back / forward. Print all three, keep the one that balances (lift the drone on two fingertips under the motor centroid) |
 | `camera_mount_tilt00/10/20.stl` | TPU (or PETG) | 1 each | Base down | Print all three; swap to set camera angle. Screws come up from under the plate |
 | `flow_mount.stl` | TPU | 1 | Flat base down | Bolts under the rear of the center body; clears stack screw heads |
 | `coupon_hole_gauge.stl` | PETG-CF | 1 | Flat | 1.7 → 2.4 mm (notch = 1.7 end) |
 | `coupon_arm.stl` | PETG-CF | 1 | Top face down | Real arm section: test motor fit, rib print quality, feel stiffness |
-| `coupon_duct_ring.stl` | TPU | 1 | Flat | Prop clearance + TPU tuning |
+| `coupon_duct_ring.stl` | TPU | 1 | Flat | Prop clearance + TPU tuning (same cross-section as the duct, 11 mm tall) |
 
 ## Print order (do not skip the coupons)
 1. **Dry filament.** PETG-CF ~65 °C 4–6 h; TPU ~50–55 °C 6+ h.
