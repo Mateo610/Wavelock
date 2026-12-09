@@ -199,9 +199,9 @@ def test_person_goes_behind_the_bookshelf_and_comes_back(rig):
             return a
         if t < 7:
             return lerp(a, b, (t - 5) / 2)
-        if t < 8.5:
+        if t < 7.5:
             return b
-        return lerp(b, c, min(1.0, (t - 8.5) / 2))
+        return lerp(b, c, min(1.0, (t - 7.5) / 2))
 
     cam = attach(st, link, [VirtualPerson("andy", andy, shirt=RED),
                             VirtualPerson("sam", lambda t: sam, shirt=BLUE)],
@@ -240,4 +240,81 @@ def test_goto_andy_flies_up_to_people_to_read_faces(rig):
     assert st.behaviors.status.state == "arrived"
     assert any("that's sam" in e for e in ev), "never checked Sam"
     assert 1.6 < d < 2.5 and abs(brg) < 12
+    land(st, link)
+
+
+def test_raise_a_hand_and_the_drone_follows_you(rig):
+    """Two people in view, nobody has said anything. Sam raises a hand for 2 s: the drone locks onto Sam."""
+    st, link = rig
+    takeoff(st, link)
+    at = frame(link)
+    andy, sam = at(2.7, -0.9), at(2.7, 0.9)
+    cam = attach(st, link, [VirtualPerson("andy", lambda t: andy, shirt=RED),
+                            VirtualPerson("sam", lambda t: sam, shirt=BLUE, raised=lambda t: 3 < t < 5.5)],
+                 face_range_m=0.0)
+    st.behaviors.watch()
+    time.sleep(2.5)
+    assert not st.behaviors.active, "started before anyone raised a hand"
+    assert link.wait_for(lambda s: st.behaviors.active, 6), st.behaviors.events
+    time.sleep(8)
+    d, brg = truth(link, cam.positions()["sam"])
+    print(f"\nlock-on: {st.behaviors.events[-3:]}; Sam at {d:.2f} m, bearing {brg:.1f} deg")
+    assert st.behaviors.status.state == "following" and 1.6 < d < 2.5 and abs(brg) < 10
+    st.behaviors.unwatch()
+    st.submit(Command(source="voice", action="stop_follow"))
+    land(st, link)
+
+
+def _angle_around(link, centre):
+    s = link.snapshot()
+    return math.degrees(math.atan2(s.y - centre[1], s.x - centre[0]))
+
+
+def test_orbit_a_full_circle_in_a_big_room(rig):
+    st, link = rig
+    takeoff(st, link)
+    st.arbiter.limits.box_half_xy_m = 4.5                 # a bigger room than the default 2 m box
+    try:
+        at = frame(link)
+        andy = at(2.0, 0.0)
+        attach(st, link, [VirtualPerson("andy", lambda t: andy, shirt=RED)], face_range_m=0.0)
+        st.behaviors.orbit_max_s = 90
+        assert st.submit(Command(source="voice", action="orbit", target="pilot")).accepted
+        swept, prev, dists = 0.0, _angle_around(link, andy), []
+        end = time.monotonic() + 95
+        while time.monotonic() < end and st.behaviors.status.state != "done":
+            time.sleep(0.2)
+            a = _angle_around(link, andy)
+            swept += (a - prev + 540) % 360 - 180
+            prev = a
+            if st.behaviors.status.state == "orbiting":
+                dists.append(truth(link, andy)[0])
+        print(f"\norbit: {st.behaviors.status.detail}; went {swept:.0f} deg around Andy; distance "
+              f"{min(dists):.2f}-{max(dists):.2f} m (median {statistics.median(dists):.2f})")
+        assert st.behaviors.status.state == "done" and "full circle" in st.behaviors.status.detail
+        assert abs(swept) > 300
+        assert 1.5 < min(dists) and max(dists) < 2.6
+    finally:
+        st.arbiter.limits.box_half_xy_m = 2.0
+    land(st, link)
+
+
+def test_orbit_in_the_normal_box_sweeps_back_and_forth(rig):
+    st, link = rig
+    takeoff(st, link)
+    centre = st.takeoff_xy
+    at = frame(link)
+    andy = at(2.0, 0.0)
+    attach(st, link, [VirtualPerson("andy", lambda t: andy, shirt=RED)], face_range_m=0.0)
+    st.behaviors.orbit_max_s = 30
+    st.submit(Command(source="voice", action="orbit", target="pilot"))
+    worst = 0.0
+    end = time.monotonic() + 35
+    while time.monotonic() < end and st.behaviors.status.state != "done":
+        time.sleep(0.2)
+        s = link.snapshot()
+        worst = max(worst, abs(s.x - centre[0]), abs(s.y - centre[1]))
+    turns = [e for e in st.behaviors.events if "edge of the safety box" in e]
+    print(f"\narc in the box: {len(turns)} turn-backs, furthest {worst:.2f} m from takeoff (box 2.0)")
+    assert turns and worst < 2.2
     land(st, link)

@@ -254,4 +254,13 @@ CASES: list[tuple] = [
     ("what can you do", {"action": "none"}, "llm"),
     ("sing a song", {"action": "none"}, "llm"),
     ("fly out the window", {"action": "none"}, "llm"),
+
+    # ---------------------------------------------------------------- orbit
+    ("orbit me", {"action": "orbit", "target": "pilot", "right": 1.0}, "grammar"),
+    ("Circle around me.", {"action": "orbit", "target": "pilot", "right": 1.0}, "grammar"),
+    ("circle me to the left", {"action": "orbit", "target": "pilot", "right": -1.0}, "grammar"),
+    ("Orbit Andy.", {"action": "orbit", "target": "andy", "right": 1.0}, "grammar"),
+    ("circle around Sam to your left", {"action": "orbit", "target": "sam", "right": -1.0}, "grammar"),
+    ("orbit Bob", {"action": "none"}, "grammar"),
+    ("fly in a circle around me", {"action": "orbit", "target": "pilot", "right": 1.0}, "llm"),
 ]

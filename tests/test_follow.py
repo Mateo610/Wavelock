@@ -553,3 +553,137 @@ def test_goto_moves_on_when_the_checked_person_is_someone_else(rig2):
     assert wait_for(lambda: st.behaviors.status.state == "searching")
     assert any("that's sam" in e for e in st.behaviors.events)
     st.behaviors.stop("test")
+
+
+# ------------------------------------------------------------------ raise a hand to lock on
+from types import SimpleNamespace  # noqa: E402
+
+from ground.follow.pose import arm_raised  # noqa: E402
+
+
+def pose(wrist_y=0.6, elbow_y=0.45, vis=0.9, nose_y=0.15, shoulder_y=0.3):
+    lm = [SimpleNamespace(x=0.5, y=0.5, visibility=0.9) for _ in range(33)]
+    lm[0] = SimpleNamespace(x=0.5, y=nose_y, visibility=0.9)
+    lm[11] = SimpleNamespace(x=0.4, y=shoulder_y, visibility=0.9)
+    lm[12] = SimpleNamespace(x=0.6, y=shoulder_y, visibility=0.9)
+    lm[14] = SimpleNamespace(x=0.65, y=elbow_y, visibility=vis)
+    lm[16] = SimpleNamespace(x=0.7, y=wrist_y, visibility=vis)
+    return lm
+
+
+@pytest.mark.parametrize("kw,up", [
+    ({}, False),                                         # arms down
+    ({"wrist_y": 0.02, "elbow_y": 0.12}, True),          # right hand above the head
+    ({"wrist_y": 0.02, "elbow_y": 0.12, "vis": 0.2}, False),   # can't see it: don't guess
+    ({"wrist_y": 0.2, "elbow_y": 0.35}, False),          # waving at shoulder height: not the lock-on
+    ({"wrist_y": 0.05, "elbow_y": 0.4}, False),          # wrist up but elbow down (odd/occluded)
+])
+def test_arm_raised(kw, up):
+    assert arm_raised(pose(**kw)) is up
+
+
+def test_hand_up_time_forgives_a_dropped_frame():
+    tr = Tracker()
+    t, k = 0.0, 0
+    for k in range(10):
+        t = 0.1 * k
+        raised = None if k == 5 else (k != 6)              # one unchecked frame, one missed detection
+        (trk,) = tr.update([Detection(x=0.4, y=0.2, w=0.1, h=0.7, score=0.9, raised=raised)], t)
+    assert trk.raised_for(t) == pytest.approx(0.9)
+    for k in range(10, 16):
+        (trk,) = tr.update([Detection(x=0.4, y=0.2, w=0.1, h=0.7, score=0.9, raised=False)], 0.1 * k)
+    assert trk.raised_for(1.5) == 0
+
+
+def test_raising_a_hand_locks_on_to_that_person(rig2):
+    st, link, feed = rig2
+    st.behaviors.wave_hold_s = 0.5
+    big = dressed(0.15, BLUE, seed=1, w=0.25)
+    small = dressed(0.6, RED, seed=2, w=0.08)
+    feed.dets = [big, small]
+    st.behaviors.watch(hz=20)
+    time.sleep(0.4)
+    assert not st.behaviors.active                          # nobody waved: nothing happens
+    small.raised = True
+    assert wait_for(lambda: st.behaviors.active and st.behaviors.status.state == "following")
+    locked = [t for t in st.behaviors.status.tracks if t.id == st.behaviors.status.track_id][0]
+    assert locked.det.x == pytest.approx(0.6)                # the waver, not the bigger person
+    assert any("raised a hand: following them" in e for e in st.behaviors.events)
+    st.behaviors.unwatch()
+    st.behaviors.stop("test")
+
+
+def test_raising_a_hand_does_nothing_on_the_ground(rig2):
+    st, link, feed = rig2
+    link.state.armed, link.state.mode = False, "LOITER"
+    st.behaviors.wave_hold_s = 0.3
+    feed.dets = [dressed(0.5, RED, seed=1, w=0.1)]
+    feed.dets[0].raised = True
+    st.behaviors.watch(hz=20)
+    assert wait_for(lambda: any("isn't flying" in e for e in st.behaviors.events))
+    assert not st.behaviors.active
+    st.behaviors.unwatch()
+
+
+def test_follow_me_prefers_the_person_with_a_hand_up(rig2):
+    st, link, feed = rig2
+    big = dressed(0.15, BLUE, seed=1, w=0.25)
+    waver = dressed(0.6, RED, seed=2, w=0.08)
+    waver.raised = True
+    feed.dets = [big, waver]
+    st.submit(Command(source="voice", action="follow"))
+    assert wait_for(lambda: st.behaviors.status.state == "following")
+    locked = [t for t in st.behaviors.status.tracks if t.id == st.behaviors.status.track_id][0]
+    assert locked.det.x == pytest.approx(0.6)
+    st.behaviors.stop("test")
+
+
+# ------------------------------------------------------------------ orbit
+class Steady:
+    """One person straight ahead at 2 m (the orbit distance) on every frame."""
+    def __call__(self):
+        return Perception(t=time.monotonic(), detections=[person(2.0)])
+
+
+def orbit_rig(tmp_path, takeoff_xy=(0.0, 0.0)):
+    link = FakeLink()
+    st = Station(link, log_path=tmp_path / "d.jsonl")
+    st.takeoff_xy = takeoff_xy
+    st.behaviors = BehaviorRunner(st, Steady(), hz=50)
+    return st, link
+
+
+def test_orbit_slides_sideways_and_turns_to_keep_facing(tmp_path):
+    st, link = orbit_rig(tmp_path)
+    assert st.submit(Command(source="voice", action="orbit", target="pilot", dy=-1.0)).accepted   # left
+    assert wait_for(lambda: st.behaviors.status.state == "orbiting")
+    time.sleep(0.3)
+    v = link.called("velocity_body")[-1][1]                  # (vx, vy, vz, yaw_rate)
+    assert v[1] == pytest.approx(-0.25) and v[3] > 0         # slide left, turn right to keep facing
+    st.behaviors.stop("test")
+
+
+def test_orbit_turns_back_at_the_edge_of_the_safety_box(tmp_path):
+    st, link = orbit_rig(tmp_path, takeoff_xy=(0.0, -1.95))  # the box edge is just to our right (east)
+    st.submit(Command(source="voice", action="orbit", target="pilot"))
+    assert wait_for(lambda: any("edge of the safety box" in e for e in st.behaviors.events))
+    time.sleep(0.2)
+    assert link.called("velocity_body")[-1][1][1] == pytest.approx(-0.25)   # now sweeping left
+    st.behaviors.stop("test")
+
+
+def test_orbit_ends_on_its_own(tmp_path):
+    st, link = orbit_rig(tmp_path)
+    st.behaviors.orbit_max_s = 0.5
+    st.submit(Command(source="voice", action="orbit", target="pilot"))
+    assert wait_for(lambda: st.behaviors.status.state == "done")
+    assert "orbit time up" in st.behaviors.status.detail and link.called("hold")
+
+
+def test_voice_orbit_needs_a_known_person(tmp_path):
+    from ground.voice import VoiceController
+
+    vc = VoiceController(names=lambda: ["andy"])
+    r = vc.handle("circle around Andie to the left")
+    assert r.commands[0].action == "orbit" and r.commands[0].target == "andy" and r.commands[0].dy == -1
+    assert vc.handle("orbit Bob").commands == []

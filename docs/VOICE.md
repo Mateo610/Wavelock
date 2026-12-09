@@ -24,6 +24,7 @@ The LLM **translates**; the **arbiter decides**. A "fly into the wall" request i
 | "follow me", "start following me", "come with me" | Follow the pilot |
 | "follow Andy" | Follow **Andy only**: a bigger stranger in view is ignored |
 | "go to Andy", "find Matt", "head over to Sam" | Go to an enrolled person |
+| "orbit me", "circle around Andy", "circle me to the left" | Circle that person at 2 m, facing them (to the right unless you say left) |
 | "stop following", "stop tracking" | Stop following |
 
 **Numbers come in every spoken form:** "half a meter", "one and a half meters", "point five", "twenty five centimeters", "three quarters of a meter", "a couple of feet", "a foot", "like a foot", "90°". The grammar also strips fillers: "uh", "um", "can you please", "I want you to", "go ahead and", "about".
@@ -108,7 +109,7 @@ Claude Desktop (`claude_desktop_config.json`):
     "args": ["-m", "ground.mcp_server", "--url", "tcp:127.0.0.1:5760"] } } }
 ```
 
-**Tools:** `move(forward_m, right_m, up_m)`, `turn(degrees)`, `hold()`, `land()`, `request_takeoff()`, `follow(target)`, `go_to_person(name)`, `stop_following()`, `status()`.
+**Tools:** `move(forward_m, right_m, up_m)`, `turn(degrees)`, `hold()`, `land()`, `request_takeoff()`, `follow(target)`, `go_to_person(name)`, `orbit(target, direction)`, `stop_following()`, `status()`.
 **Deliberately missing:** arm/disarm, raw velocity, raw MAVLink, parameters, failsafe settings. `request_takeoff` cannot take off by itself: it returns `next_step` telling the model to ask the pilot to confirm.
 
 ## Tested

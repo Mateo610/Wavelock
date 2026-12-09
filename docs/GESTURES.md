@@ -1,7 +1,7 @@
 # Gesture control
 
 Webcam on the laptop → MediaPipe hand landmarks → rule-based classifier → gesture engine → **safety arbiter** → drone.
-The drone's own camera is not used for gestures.
+These are hand gestures to a webcam. One more gesture is seen by the **drone's own camera**: **raise a hand above your head for 1.5 s to make the drone follow you** (below).
 
 <p align="center"><img src="img/gesture_overlay.png" width="70%" alt="Gesture overlay: command-mode banner, hold progress bar, recognized pose"></p>
 
@@ -22,7 +22,19 @@ The drone's own camera is not used for gestures.
 - **Hold to fire, release to repeat:** each gesture fires once per hold; drop your hand (or change gesture) to fire it again.
 - **Directions are yours** (the camera image is mirrored). Default assumes you stand **behind** the drone, so your right is its right. If the drone faces you, run with `--pilot-facing`.
 - **Every command still goes through the arbiter**: step limits, safety box, altitude limits, flow-quality gate, and a 0.8 minimum gesture confidence.
-- The radio's kill switch always overrides everything.
+- The PS controller's L1+R1 kill always overrides everything.
+
+### Lock-on: raise a hand at the drone
+
+| Gesture | Hold | Command | Seen by |
+|---|---|---|---|
+| 🙋 One hand above your head | 1.5 s | **Follow me**: the drone locks onto *you*, not whoever is biggest in view | the drone's camera |
+
+- **How it's detected:** MediaPipe PoseLandmarker runs on each person box in the drone camera. It needs a wrist above the head *and* the elbow above the shoulder, so a wave at shoulder height doesn't count.
+- **When it works:** only while the drone is flying in GUIDED and nothing else is running. Someone else raising a hand mid-follow doesn't steal the drone.
+- **With voice:** saying "follow me" while a hand is up picks that person too.
+- **Why a raised arm:** the plan said "both hands to chest", but from 2–4 m away hand shapes are a few pixels. A raised arm changes a person's whole outline.
+- **Turning it off:** `--no-wave` on `ground.app`.
 
 ## Run it
 

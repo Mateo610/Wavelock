@@ -14,10 +14,11 @@ from ground.follow.runner import Perception
 
 
 class CameraPerception:
-    def __init__(self, source, detector, matcher=None):
+    def __init__(self, source, detector, matcher=None, pose=None):
         self.source = source            # ground.video.VideoSource (opened here)
         self.detector = detector        # PersonDetector or anything with .detect(frame, t)
         self.matcher = matcher          # ground.faces.FaceMatcher: puts names on people (optional)
+        self.pose = pose                # ground.follow.pose.PoseChecker: raised hands (optional)
         self._frame = None
         self._frame_t = 0.0
         self._lock = threading.Lock()
@@ -69,5 +70,7 @@ class CameraPerception:
                     d.feature = signature(frame, d)
                 if self.matcher is not None:
                     dets = self.matcher.annotate(frame, dets)
+                if self.pose is not None:
+                    dets = self.pose.annotate(frame, dets)
                 self._cached = Perception(t=t, detections=dets, frame=frame)
             return self._cached

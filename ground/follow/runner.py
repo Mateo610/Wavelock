@@ -16,11 +16,16 @@ answer within `ask_timeout_s` counts as no.
 Faces are only readable within ~2 m. So "go to Andy", when nobody in view is Andy (or might be), flies
 up to each unknown person in turn (nearest first, up to `max_checks`) to see their face, then turns to
 look for more people, up to a full circle.
+
+Lock-on ("follow me" without saying it): while no behaviour runs, `watch()` keeps tracking everyone in
+view. Whoever holds a hand above their head for `wave_hold_s` gets followed (needs the drone flying in
+GUIDED; goes through the arbiter as a gesture). Saying "follow me" also prefers someone with a hand up.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from collections.abc import Callable
@@ -70,9 +75,17 @@ class BehaviorRunner:
         self.ask_timeout_s = ask_timeout_s
         self.land_after_lost_s = land_after_lost_s
         self.tracker_factory = tracker_factory
+        self.orbit_speed = 0.25               # m/s sideways while circling
+        self.orbit_max_s = 60.0
+        self._orbit_dir = 1
         self.max_checks = max_checks          # "go to Andy": how many unknown people to fly up to and check
         self.check_hold_s = check_hold_s      # face-reading time once close and centred
-        self.tracker: Tracker | None = None
+        self.tracker: Tracker = tracker_factory()    # one for the session: ids and names persist
+        self._track_lock = threading.Lock()
+        self.wave_hold_s = 1.5
+        self._watch_thread: threading.Thread | None = None
+        self._watch_stop = threading.Event()
+        self._waved: dict[int, float] = {}
         self.question_crop = None            # (frame, Detection) of the person we're asking about
         self._answer: tuple[int, bool] | None = None
         self._gen = 0
@@ -99,9 +112,9 @@ class BehaviorRunner:
         """Non-blocking: the loop sends nothing more and exits at its next check."""
         self._stop.set()
 
-    def start(self, name: str, target: str | None = None) -> None:
+    def start(self, name: str, target: str | None = None, direction: int = 1) -> None:
         target = (target or "").strip().lower() or None          # gallery names are lowercase
-        if name == "follow" and target in ("me", "us", "the pilot"):
+        if name in ("follow", "orbit") and target in ("me", "us", "the pilot"):
             target = "pilot"
         self.stop("replaced by a new behaviour")
         with self._lock:
@@ -110,8 +123,9 @@ class BehaviorRunner:
             self._gen += 1
             self._answer = None
             self.question_crop = None
-            self.status = Status(state="acquiring" if name == "follow" else "searching",
+            self.status = Status(state="searching" if name == "goto_person" else "acquiring",
                                  behavior=name, target=target)
+            self._orbit_dir = 1 if direction >= 0 else -1
             self.ctl.reset()
             self._thread = threading.Thread(target=self._run, args=(name, target), daemon=True,
                                             name=f"wavelock-{name}")
@@ -134,6 +148,58 @@ class BehaviorRunner:
         self._event(f"behaviour stopped: {reason}")
 
     # ------------------------------------------------------------------ loop
+    # ------------------------------------------------------------------ lock-on watcher
+    def watch(self, hz: float = 5.0) -> None:
+        """Track everyone while idle; a hand held up for `wave_hold_s` starts following that person."""
+        if self._watch_thread is not None and self._watch_thread.is_alive():
+            return
+        self._watch_stop.clear()
+        self._watch_thread = threading.Thread(target=self._watch, args=(1.0 / hz,), daemon=True,
+                                              name="wavelock-watch")
+        self._watch_thread.start()
+
+    def unwatch(self) -> None:
+        self._watch_stop.set()
+        if self._watch_thread is not None:
+            self._watch_thread.join(timeout=2)
+
+    def _watch(self, period: float) -> None:
+        warned = 0.0
+        while not self._watch_stop.is_set():
+            tick = time.monotonic()
+            if not self.active:
+                try:
+                    p = self.perceive()
+                    with self._track_lock:
+                        tracks = None if self.active else self.tracker.update(p.detections, p.t)
+                    if tracks is not None:
+                        self.last_perception = p
+                        self.status.tracks = tracks
+                        warned = self._check_wave(tracks, p.t, tick, warned)
+                except Exception:  # noqa: BLE001 - the watcher must never die
+                    log.exception("watcher")
+            self._watch_stop.wait(max(0.0, period - (time.monotonic() - tick)))
+
+    def _check_wave(self, tracks, t: float, now: float, warned: float) -> float:
+        for tr in tracks:
+            if tr.hits < 3 or tr.raised_for(t) < self.wave_hold_s or now - self._waved.get(tr.id, -1e9) < 5:
+                continue
+            self._waved[tr.id] = now
+            s = self.station.link.snapshot()
+            who = tr.name or f"track {tr.id}"
+            if not s.armed or s.mode != "GUIDED":
+                if now - warned > 5:
+                    self._event(f"{who} raised a hand, but the drone isn't flying in GUIDED")
+                    warned = now
+                continue
+            self._event(f"{who} raised a hand: following them")
+            d = self.station.submit(Command(source="gesture", action="follow", target=f"track:{tr.id}",
+                                            confidence=0.9), wait=False)
+            if not d.accepted:
+                self._event(f"lock-on refused: {d.reason}")
+            break
+        return warned
+
     def answer(self, yes: bool, track_id: int | None = None) -> bool:
         """The pilot's answer to "Is this Andy?" (dashboard or voice). False if nothing was being asked."""
         q = self.status.question
@@ -143,12 +209,13 @@ class BehaviorRunner:
         return True
 
     def _run(self, name: str, target: str | None) -> None:
-        tracker = self.tracker = self.tracker_factory()
-        named = name == "goto_person" or target not in (None, "pilot")
+        tracker = self.tracker
+        named = name == "goto_person" or (target not in (None, "pilot") and not target.startswith("track:"))
         locked: int | None = None
         asking_since: float | None = None
         self._checking: int | None = None
         self._checked: set[int] = set()
+        self._orbit_turned, self._orbit_prev_yaw, self._orbit_reversed = 0.0, None, -1e9
         self._check_seen = self._check_since = None
         t_start = time.monotonic()
         last_seen = t_start
@@ -163,7 +230,8 @@ class BehaviorRunner:
                 return
             p = self.perceive()
             self.last_perception = p
-            tracks = tracker.update(p.detections, p.t)
+            with self._track_lock:
+                tracks = tracker.update(p.detections, p.t)
             self.status.tracks = tracks
 
             tr = self._select(tracks, locked, name, target)
@@ -183,7 +251,11 @@ class BehaviorRunner:
                 cmd = self.ctl.step(tr.det, s.alt)
                 self.status.state, self.status.track_id = "following", tr.id
                 self.status.distance_m, self.status.bearing_deg = cmd.distance_m, cmd.bearing_deg
-                self._send(cmd.vx, cmd.yaw_rate, tr.det.score)
+                if name == "orbit":
+                    if self._orbit_step(cmd, tr, s, tick, t_start):
+                        return
+                else:
+                    self._send(cmd.vx, cmd.yaw_rate, tr.det.score)
                 if name == "goto_person":
                     close = (cmd.distance_m is not None
                              and abs(cmd.distance_m - self.ctl.g.distance_m) < self.ctl.g.deadband_m + 0.1
@@ -192,14 +264,14 @@ class BehaviorRunner:
                     if arrived_since and tick - arrived_since >= self.arrive_hold_s:
                         self._finish("arrived", f"reached {target}")
                         return
-            elif locked is not None and name == "follow":
+            elif locked is not None and name in ("follow", "orbit"):
                 if tick - last_seen > self.lost_timeout_s:
                     who = target if named else f"track {locked}"
                     self._finish("lost", f"lost sight of {who} for {self.lost_timeout_s:.0f} s")
                     return
                 self.status.state = "reacquiring"
                 self._send(0.0, 0.0, 1.0)                            # brake while we wait to re-acquire
-            elif name == "follow":
+            elif name in ("follow", "orbit"):
                 if tick - t_start > self.acquire_timeout_s:
                     self._finish("lost", f"{target} not in view" if named else "nobody in view to follow")
                     return
@@ -304,23 +376,63 @@ class BehaviorRunner:
             for tr in tracks:
                 if tr.id == locked:
                     return tr
-            if name == "follow":
+            if name in ("follow", "orbit"):
                 return None
-        if name == "goto_person" or (name == "follow" and target not in (None, "pilot")):
+        if target and target.startswith("track:"):                  # the person who waved
+            return next((tr for tr in tracks if f"track:{tr.id}" == target), None)
+        if name == "goto_person" or (name in ("follow", "orbit") and target not in (None, "pilot")):
             named = [tr for tr in tracks if tr.name == target]       # "follow Andy": only Andy will do
             return max(named, key=lambda tr: tr.det.area) if named else None
         stable = [tr for tr in tracks if tr.hits >= 3]
         if not stable:
             return None
+        waving = [tr for tr in stable if tr.raised_for(tr.last_t) > 0]
+        if waving:                                                   # "follow me" + hand up: that's me
+            return max(waving, key=lambda tr: tr.raised_for(tr.last_t))
         return max(stable, key=lambda tr: tr.det.area - abs(tr.det.cx - 0.5) * 0.2)   # biggest, near centre
 
-    def _send(self, vx: float, yaw_rate: float, confidence: float) -> None:
+    def _send(self, vx: float, yaw_rate: float, confidence: float, vy: float = 0.0):
         if self._stop.is_set():
-            return
-        d = self.station.submit(Command(source="follow", action="velocity", vx=vx, vy=0.0, vz=0.0,
+            return None
+        d = self.station.submit(Command(source="follow", action="velocity", vx=vx, vy=vy, vz=0.0,
                                         yaw_rate=yaw_rate, confidence=confidence))
         if not d.accepted:
             self.status.detail = d.reason
+        return d
+
+    # ------------------------------------------------------------------ orbit
+    def _orbit_step(self, cmd, tr, s, tick, t_start) -> bool:
+        """Circle the person at the follow distance, facing them. True = finished.
+
+        Sideways speed + the follow controller's distance/centring + a yaw feed-forward (to stay facing
+        someone you're circling you have to turn at v/r). Slides only once settled at the right distance
+        and centred. The safety box usually cuts a living-room orbit short: then it turns back and sweeps
+        the other way, so you get an arc shot instead of a full circle."""
+        g = self.ctl.g
+        settled = (cmd.distance_m is not None and abs(cmd.distance_m - g.distance_m) < 0.45
+                   and abs(cmd.bearing_deg) < 15)
+        vy, ff = 0.0, 0.0
+        if settled:
+            vy = self._orbit_dir * self.orbit_speed
+            ff = -self._orbit_dir * math.degrees(self.orbit_speed / max(cmd.distance_m, 0.5))
+        if self._orbit_prev_yaw is not None and settled:
+            self._orbit_turned += (s.yaw_deg - self._orbit_prev_yaw + 540) % 360 - 180
+        self._orbit_prev_yaw = s.yaw_deg
+        self.status.state = "orbiting" if settled else "following"
+        d = self._send(cmd.vx, cmd.yaw_rate + ff, tr.det.score, vy=vy)
+        if (vy and d is not None and d.accepted and d.sent and d.sent.get("vy") == 0.0
+                and tick - self._orbit_reversed > 2.0):
+            self._orbit_dir *= -1                                   # the safety box: sweep back
+            self._orbit_reversed = tick
+            self._event(f"orbit: reached the edge of the safety box, turning back "
+                        f"({abs(self._orbit_turned):.0f}° so far)")
+        if abs(self._orbit_turned) >= 360:
+            self._finish("done", "orbited a full circle")
+            return True
+        if tick - t_start > self.orbit_max_s:
+            self._finish("done", f"orbit time up ({abs(self._orbit_turned):.0f}° net)")
+            return True
+        return False
 
     def _finish(self, state: str, detail: str, hold: bool = True) -> None:
         self._ended = True

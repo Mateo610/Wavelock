@@ -73,6 +73,12 @@ def build_server(station) -> MCPServer:
         return submit(action="goto_person", target=name)
 
     @mcp.tool()
+    def orbit(target: str = "pilot", direction: str = "right") -> dict:
+        """Circle around a person while facing them ("pilot" = the person flying). direction: "right" or
+        "left" (which way the drone slides). The safety box may turn it into an arc that sweeps back."""
+        return submit(action="orbit", target=target, dy=-1.0 if direction.lower().startswith("l") else 1.0)
+
+    @mcp.tool()
     def stop_following() -> dict:
         """Stop following and hover."""
         return submit(action="stop_follow")

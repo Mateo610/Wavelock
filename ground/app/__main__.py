@@ -37,6 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--hfov", type=float, help="camera horizontal FOV in degrees (default 103)")
     g.add_argument("--no-faces", action="store_true")
     g.add_argument("--goto", metavar="NAME", help="Options on the controller = go to this enrolled person")
+    g.add_argument("--no-wave", action="store_true", help="no lock-on by raising a hand at the drone")
     g = ap.add_argument_group("inputs")
     g.add_argument("--no-gamepad", action="store_true")
     g.add_argument("--no-voice", action="store_true", help="no voice at all (typed commands included)")
@@ -170,7 +171,16 @@ def _camera(args, app, gallery) -> None:
             from ground.faces.engine import FaceEngine
 
             matcher = FaceMatcher(FaceEngine(), gallery)
-        perception = CameraPerception(VideoSource(args.codec, args.video_port), PersonDetector(), matcher)
+        pose = None
+        if not args.no_wave:
+            try:
+                from ground.follow.pose import PoseChecker
+
+                pose = PoseChecker()
+            except Exception as e:  # noqa: BLE001 - lock-on is optional
+                log.warning("raise-a-hand lock-on off: %s", e)
+        perception = CameraPerception(VideoSource(args.codec, args.video_port), PersonDetector(), matcher,
+                                      pose)
     except Exception as e:  # noqa: BLE001 - fly without the camera features
         app.components["camera"] = f"off: {e}"
         log.warning("camera features off: %s", e)
@@ -178,6 +188,7 @@ def _camera(args, app, gallery) -> None:
     cam = CameraModel(hfov_deg=args.hfov) if args.hfov else CameraModel()
     app.perception = perception
     app.station.behaviors = BehaviorRunner(app.station, perception, FollowController(cam=cam))
+    app.station.behaviors.watch()           # ids while idle + raise-a-hand lock-on
     app.components["camera"] = f"waiting for RTP {args.codec} on UDP {args.video_port}"
 
     def open_when_ready():                     # the stream may start after us (drone powered on later)
@@ -185,7 +196,8 @@ def _camera(args, app, gallery) -> None:
             try:
                 perception.start()
                 app.components["camera"] = f"RTP {args.codec} on UDP {args.video_port}" + (
-                    f" · faces: {', '.join(gallery.people())}" if perception.matcher else "")
+                    f" · faces: {', '.join(gallery.people())}" if perception.matcher else "") + (
+                    " · raise a hand to lock on" if perception.pose else "")
                 return
             except Exception as e:  # noqa: BLE001
                 app.components["camera"] = f"waiting for video ({e})"

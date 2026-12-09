@@ -65,6 +65,7 @@ class Tracker:
                 tr = Track(id=self._next, det=d, first_t=t, last_t=t, feature=d.feature)
                 self._next += 1
                 self._vote(tr, d)
+                self._raised(tr, d, t)
             else:
                 self._continue(tr, d, dets, t)
             self.tracks[tr.id] = tr
@@ -129,6 +130,7 @@ class Tracker:
     def _continue(self, tr: Track, d: Detection, dets: list[Detection], t: float) -> None:
         tr.det, tr.last_t, tr.hits = d, t, tr.hits + 1
         self._vote(tr, d)
+        self._raised(tr, d, t)
         if d.feature is not None:
             crowded = any(o is not d and iou(o, d) > 0.15 for o in dets)   # overlapping someone: colours mix
             if tr.feature is None:
@@ -137,6 +139,15 @@ class Tracker:
                 a = self.feature_alpha
                 f = (1 - a) * np.asarray(tr.feature) + a * np.asarray(d.feature)
                 tr.feature = (f / (np.linalg.norm(f) + 1e-9)).astype(np.float32)
+
+    @staticmethod
+    def _raised(tr: Track, d: Detection, t: float) -> None:
+        if d.raised:
+            if tr.raised_since is None or t - tr.raised_last > 0.5:
+                tr.raised_since = t
+            tr.raised_last = t
+        elif d.raised is False and t - tr.raised_last > 0.4:      # forgive a missed frame or two
+            tr.raised_since = None
 
     @staticmethod
     def _vote(tr: Track, d: Detection) -> None:

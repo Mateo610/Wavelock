@@ -17,9 +17,10 @@ PRIORITY = {"abort": 0, "pilot_ui": 1, "voice": 2, "mcp": 2, "gesture": 3, "foll
 ALLOWED: dict[str, set[str]] = {
     "abort": {"abort"},
     "pilot_ui": {"arm_takeoff", "land", "hold", "move", "yaw", "velocity", "follow", "goto_person",
-                 "stop_follow", "abort", "manual"},
-    "voice": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "stop_follow", "abort"},
-    "mcp": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "stop_follow"},
+                 "orbit", "stop_follow", "abort", "manual"},
+    "voice": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "orbit", "stop_follow",
+              "abort"},
+    "mcp": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "orbit", "stop_follow"},
     "gesture": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "stop_follow"},
     "follow": {"velocity", "hold", "land"},          # land: only after losing the target and idling
 }
@@ -27,8 +28,8 @@ ALLOWED: dict[str, set[str]] = {
 SAFE_ACTIONS = {"abort", "land", "hold", "stop_follow"}          # never blocked by locks/flow/bounds
 # arm_takeoff is NOT flow-gated: on the ground the rangefinder reads ~0 m and flow quality is low by
 # design. Takeoff climbs in ALT_HOLD and only hands over to GUIDED once flow is healthy (see link).
-NEEDS_FLOW = {"move", "yaw", "velocity", "follow", "goto_person", "manual"}   # manual = LOITER on flow
-NEEDS_GUIDED_ARMED = {"move", "yaw", "velocity", "follow", "goto_person"}
+NEEDS_FLOW = {"move", "yaw", "velocity", "follow", "goto_person", "orbit", "manual"}   # manual = LOITER
+NEEDS_GUIDED_ARMED = {"move", "yaw", "velocity", "follow", "goto_person", "orbit"}
 
 
 class Arbiter:
@@ -128,6 +129,7 @@ class Arbiter:
             "velocity": self._velocity,
             "follow": self._passthrough,
             "goto_person": self._passthrough,
+            "orbit": self._passthrough,
             "manual": self._manual,
         }[cmd.action]
         decision = handler(cmd, state)
@@ -136,7 +138,7 @@ class Arbiter:
                 self._last_velocity_t = now
             else:
                 self._last_discrete[cmd.source] = now
-            if cmd.action in ("follow", "goto_person"):
+            if cmd.action in ("follow", "goto_person", "orbit"):
                 # The behaviour acts on the requester's behalf: hand it the lock, or the requester's own
                 # lock would block the behaviour's first seconds. Higher-priority sources still preempt.
                 self._take_lock("follow", now)
@@ -211,8 +213,10 @@ class Arbiter:
         """follow / goto_person start a ground-side behavior; its velocity output is arbitrated separately."""
         if cmd.action == "goto_person" and not cmd.target:
             return Decision(accepted=False, reason="goto_person: no target name", command=cmd)
-        return Decision(accepted=True, reason=f"{cmd.action}: started", command=cmd,
-                        sent={"type": "behavior", "name": cmd.action, "target": cmd.target})
+        sent = {"type": "behavior", "name": cmd.action, "target": cmd.target}
+        if cmd.action == "orbit":
+            sent["direction"] = -1 if cmd.dy < 0 else 1
+        return Decision(accepted=True, reason=f"{cmd.action}: started", command=cmd, sent=sent)
 
     # ----------------------------------------------------------------- helpers
     def _predict_xy(self, state: VehicleState, dx: float, dy: float) -> tuple[float, float]:

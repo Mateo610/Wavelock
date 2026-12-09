@@ -127,7 +127,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 338 unit tests (arbiter, station, app + dashboard, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
+   uv run pytest              # 352 unit tests (arbiter, station, app + dashboard, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -164,7 +164,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    ```bash
    uv run python -m ground.faces enroll andy photos/andy*.jpg --consent && uv run python -m ground.faces webcam
    ```
-4. Run the 22 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, 7 gamepad flights incl. kill and "Pablo dies mid-stick", 6 closed-loop follow flights on a virtual camera incl. someone walking between, a bookshelf and flying up to read faces, and 2 flights through the dashboard API incl. land cancelling a takeoff):
+4. Run the 25 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, 7 gamepad flights incl. kill and "Pablo dies mid-stick", 9 closed-loop follow flights on a virtual camera incl. someone walking between, a bookshelf, flying up to read faces, raise-a-hand lock-on and orbits, and 2 flights through the dashboard API incl. land cancelling a takeoff):
    ```bash
    WAVELOCK_SITL=tcp:127.0.0.1:5760 uv run pytest -m sitl -s
    ```
@@ -204,6 +204,8 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 | Someone walks between the drone and Andy | stayed on Andy (clothes keep the track from swapping) |
 | Andy hides behind a bookshelf for ~4 s | re-identified by his clothes, same track, didn't switch to Sam |
 | "Go to Andy", faces readable only within 2.3 m | flew up to Sam → "that's Sam" → found Andy → arrived **2.10 m** away |
+| Two people in view, one raises a hand | locked onto that person, held **2.10 m** |
+| Orbit, big room | full **360°** at **1.97–2.24 m**; in the normal ±2 m box it sweeps back at the edge (max **1.99 m**) |
 | Land pressed during the takeoff climb | takeoff cancelled: ALT_HOLD → LAND → disarmed, never GUIDED |
 
 ---
@@ -235,6 +237,7 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 - [ ] Assembly, bring-up, first hover, vibration tuning
 - [ ] Gesture + voice on hardware
 - [x] Re-ID by clothes, crossings, occlusion, "Is this Andy?", fly up to read faces, land after lost (SITL)
+- [x] Raise-a-hand lock-on (drone camera) and orbit / arc shot (SITL)
 - [ ] Follow me / "go to Andy" on hardware
 - [ ] Metrics, demo video, write-up
 - [ ] Drone #2: outdoor long-range FPV

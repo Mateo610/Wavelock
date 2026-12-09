@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 Source = Literal["abort", "pilot_ui", "voice", "mcp", "gesture", "follow"]
 Action = Literal[
     "arm_takeoff", "land", "hold", "move", "yaw", "velocity",
-    "follow", "goto_person", "stop_follow", "abort",
+    "follow", "goto_person", "orbit", "stop_follow", "abort",
     "manual",   # pilot_ui only: gamepad takes the sticks (LOITER)
 ]
 
@@ -29,6 +29,7 @@ class Command(BaseModel):
     vz: float = 0.0
     yaw_rate: float = 0.0         # deg/s
     target: str | None = None     # person name / track id
+    # orbit: dy sign = which way to slide (+ = right, - = left)
     confidence: float = 1.0
     confirmed: bool = False       # second confirmation (gesture hold / UI click) for arm_takeoff etc.
     t_input: float = Field(default_factory=time.monotonic)   # when the human acted (latency metrics)

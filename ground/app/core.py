@@ -16,7 +16,8 @@ from ground.arbiter import Command
 
 log = logging.getLogger("wavelock.app")
 
-WEB_ACTIONS = {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "stop_follow", "abort"}
+WEB_ACTIONS = {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "orbit", "stop_follow",
+               "abort"}
 NUDGE_FIELDS = ("dx", "dy", "dz", "yaw_deg")
 MAX_VIDEO_W = 960
 
@@ -204,7 +205,7 @@ class App:
         from ground.follow.live import draw
 
         runner = self.station.behaviors
-        status = runner.status if runner is not None and runner.active else None
+        status = runner.status if runner is not None else None        # ids show while idle too
         return _fit(draw(p.frame.copy(), p, status, getattr(self.perception, "fps", 0.0)))
 
     def question_image(self):
@@ -237,6 +238,8 @@ class App:
         runner = self.station.behaviors
         if runner is not None:
             runner.stop("app closing")
+            if hasattr(runner, "unwatch"):
+                runner.unwatch()
         if self._mcp_server is not None:
             self._mcp_server.should_exit = True
         for t in self._threads:

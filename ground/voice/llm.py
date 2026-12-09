@@ -19,7 +19,7 @@ INTENT_SCHEMA = {
     "type": "object",
     "properties": {
         "action": {"type": "string", "enum": ["move", "yaw", "hold", "land", "takeoff", "follow",
-                                              "goto_person", "stop_follow", "none"]},
+                                              "goto_person", "orbit", "stop_follow", "none"]},
         "forward_m": {"type": "number"},
         "right_m": {"type": "number"},
         "up_m": {"type": "number"},
@@ -32,7 +32,7 @@ INTENT_SCHEMA = {
 
 SYSTEM_PROMPT = """You convert ONE spoken instruction for a small indoor drone into JSON.
 Output ONLY JSON matching the schema. Fields:
-- action: move | yaw | hold | land | takeoff | follow | goto_person | stop_follow | none
+- action: move | yaw | hold | land | takeoff | follow | goto_person | orbit | stop_follow | none
 - forward_m, right_m, up_m: metres in the drone's own frame (negative = back/left/down).
 - yaw_deg: degrees, positive = turn right (clockwise), negative = turn left.
 - target: for follow / goto_person: "pilot" for me/us/the pilot, otherwise a person's name.
@@ -46,8 +46,10 @@ Rules:
   "One command at a time, please." Exception: if landing is one of them, use "land".
 - "Don't X" never means X. "Don't move" / "stay still" = hold; any other negation = none.
 - stop / wait / hover / stay = hold. stop following / chasing / tracking = stop_follow.
-- follow = keep going after someone; goto_person = go to them once and stop. Only use a name from the
-  enrolled list (pick the one it sounds like); otherwise none, and say who you know.
+- follow = keep going after someone; goto_person = go to them once and stop; orbit = circle around
+  someone while facing them (right_m 1 = slide to the right, -1 = to the left; default right).
+  Only use a name from the enrolled list (pick the one it sounds like); otherwise none, and say who
+  you know.
 - Places and objects are not people ("the kitchen", "the door"): none, unless they only give a direction
   ("the lamp on your right" = right).
 - Not a drone command (questions, tricks, songs, leaving the room) = none, with a short reply.
@@ -131,4 +133,6 @@ def intent_to_parsed(intent: dict | None) -> Parsed | None:
         return Parsed("yaw", yaw_deg=intent["yaw_deg"]) if intent["yaw_deg"] else None
     if a in ("follow", "goto_person"):
         return Parsed(a, target=intent.get("target") or ("pilot" if a == "follow" else None))
+    if a == "orbit":
+        return Parsed(a, target=intent.get("target") or "pilot", dy=-1.0 if intent["right_m"] < 0 else 1.0)
     return Parsed(a)                            # hold | land | stop_follow

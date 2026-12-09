@@ -64,7 +64,7 @@
 | Move L/R/Fwd/Back (0.25–1.0m) | Point + swipe direction | "move left one meter" |
 | Up / down | Palm up / palm down raise/lower | "go up a little" |
 | Yaw | Index finger circle | "turn around" / "face me" |
-| Follow me | Both hands to chest ("lock on me") | "follow me" |
+| Follow me | One hand above the head for 1.5 s, seen by the drone camera (was: hands to chest; too small at 2–4 m) | "follow me" |
 | Follow person X | Point at person | "follow the person in red" / "follow her" |
 | Stop following | Flat palm (hold) | "stop following" |
 | Go to / orbit a named person | — | "go to Andy" / "circle Andy" (identity from a reference photo) |

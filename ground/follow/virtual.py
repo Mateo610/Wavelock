@@ -37,6 +37,7 @@ class VirtualPerson:
     shirt: tuple[int, int, int] | None = None      # BGR; None = no clothing signature
     pants: tuple[int, int, int] = (110, 70, 40)    # jeans
     face_conf: float = 1.0                         # how well the face matches the gallery (0.45+ = named)
+    raised: Callable[[float], bool] | None = None  # t -> hand above the head (lock-on gesture)
 
 
 def project(person_ne: tuple[float, float], height_m: float, width_m: float,
@@ -112,6 +113,8 @@ class VirtualCamera:
             j = self.rng.gauss
             d.x += j(0, self.noise)
             d.y += j(0, self.noise)
+            if p.raised is not None:
+                d.raised = bool(p.raised(t))
             if p.shirt is not None:
                 d.feature = signature_from_colours(p.shirt, p.pants, self.np_rng)
             if self.face_range_m is None or (dist <= self.face_range_m and self._facing(p, t, pos, drone)):

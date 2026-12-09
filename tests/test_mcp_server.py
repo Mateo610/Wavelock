@@ -61,7 +61,7 @@ def setup(tmp_path):
 def test_tool_list(setup):
     _, _, srv = setup
     assert set(tools(srv)) == {"move", "turn", "hold", "land", "request_takeoff", "follow", "go_to_person",
-                               "stop_following", "status"}
+                               "orbit", "stop_following", "status"}
 
 
 def test_small_move_accepted_and_sent(setup):
@@ -101,3 +101,10 @@ def test_mcp_has_no_velocity_or_arming_tools(setup):
     _, _, srv = setup
     names = tools(srv)
     assert not {"arm", "disarm", "velocity", "set_param", "mavlink"} & set(names)
+
+
+def test_orbit_tool(setup):
+    link, st, srv = setup
+    out = call(srv, "orbit", {"target": "pilot", "direction": "left"})
+    assert out["accepted"] and out["reason"] == "orbit: started"
+    assert any(r["action"] == "orbit" and r["source"] == "mcp" for r in st.recent)

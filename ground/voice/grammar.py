@@ -222,6 +222,14 @@ def parse(text: str) -> Parsed | None:
     if re.fullmatch(r"(?:time to )?(?:takeoff|launch|lift off|liftoff)", t):
         return Parsed("arm_takeoff")
 
+    # --- orbit ("circle around me", "orbit Andy to the left")
+    m = re.fullmatch(r"(?:orbit|circle)(?: around)?(?: (?P<who>me|us|the pilot|[a-z][a-z'\-]*))?"
+                     r"(?: (?:to (?:the|your) )?(?P<side>left|right))?", t)
+    if m and (m.group("who") or "me") not in NOT_NAMES - {"me", "us"}:
+        who = m.group("who") or "me"
+        return Parsed("orbit", target="pilot" if who in ("me", "us", "the pilot") else who,
+                      dy=-1.0 if m.group("side") == "left" else 1.0)
+
     # --- follow / go to (names are checked against the face gallery by the controller)
     if re.fullmatch(r"(?:(?:start |keep )?(?:follow|track|tail)(?:ing)? (?:me|the pilot|us)(?: around)?"
                     r"|(?:come|stay) with me)", t):

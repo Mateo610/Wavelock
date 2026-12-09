@@ -119,6 +119,7 @@
         <button id="follow">Follow me</button>
         <select id="goto-name"><option value="">go to…</option></select>
         <button id="goto">Go</button>
+        <button id="orbit" title="Circle the person picked in 'go to…', or you">Orbit</button>
         <button data-cmd="stop_follow">Stop</button>
       </div>
       <div class="row" style="gap:18px">
@@ -234,6 +235,7 @@ function answer(yes) {
 }
 
 $("follow").onclick = () => cmd(state && state.behavior && state.behavior.active ? "stop_follow" : "follow");
+$("orbit").onclick = () => cmd("orbit", { target: $("goto-name").value || "pilot" });
 $("goto").onclick = () => {
   const name = $("goto-name").value;
   if (!name) return toast("pick an enrolled person (python -m ground.faces enroll …)", false);
@@ -392,7 +394,7 @@ function render(s) {
     }
   }
   $("follow").textContent = b && b.active ? "Stop following" : "Follow me";
-  $("follow").disabled = !b; $("goto").disabled = !b;
+  $("follow").disabled = !b; $("goto").disabled = !b; $("orbit").disabled = !b;
 
   const sel = $("goto-name"), names = s.faces.enrolled;
   if (sel.dataset.names !== names.join(",")) {

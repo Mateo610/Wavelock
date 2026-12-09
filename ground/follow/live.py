@@ -40,7 +40,8 @@ def draw(frame, p: Perception, status: Status | None, fps: float):
         cv2.rectangle(frame, (x0, y0), (x1, y1), colour, 2)
         tag = f"#{tr.id} " if tr else ""
         name = f"{tr.name} " if tr and tr.name else (f"{tr.maybe}? " if tr and tr.maybe else "")
-        label = f"{tag}{name}{d.score:.2f}"
+        hand = "HAND UP " if tr is not None and tr.raised_for(tr.last_t) > 0 else ""
+        label = f"{tag}{name}{hand}{d.score:.2f}"
         cv2.putText(frame, label, (x0, max(18, y0 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, colour, 2)
     line = f"{fps:4.1f} fps  people {len(p.detections)}"
     if status and status.behavior:

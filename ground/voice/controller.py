@@ -96,7 +96,7 @@ class VoiceController:
             return [], "Say 'confirm' to take off."
         self._pending_takeoff_until = None
         msg = ""
-        if p.action in ("follow", "goto_person"):
+        if p.action in ("follow", "goto_person", "orbit"):
             p, msg = self._resolve_target(p)
             if p is None:
                 return [], msg
@@ -105,10 +105,12 @@ class VoiceController:
         return [c], msg
 
     def _resolve_target(self, p: Parsed) -> tuple[Parsed | None, str]:
-        raw = (p.target or ("pilot" if p.action == "follow" else "")).strip().lower()
-        if p.action == "follow" and raw in PILOT_WORDS:
+        follow_like = p.action in ("follow", "orbit")
+        raw = (p.target or ("pilot" if follow_like else "")).strip().lower()
+        side = "left" if p.dy < 0 else "right"
+        if follow_like and raw in PILOT_WORDS:
             p.target = "pilot"
-            return p, "Following you."
+            return p, "Following you." if p.action == "follow" else f"Circling you, to the {side}."
         who = re.sub(r"'s$", "", raw)
         if not re.fullmatch(r"[a-z][a-z'\-]*", who) or who in NOT_NAMES:
             return None, "I can follow you, or find an enrolled person by name."
@@ -124,7 +126,8 @@ class VoiceController:
                 return None, f"Did you mean {' or '.join(a.title() for a in alternatives)}?"
             return None, f"I don't know {who.title()}. I know {', '.join(n.title() for n in known)}."
         p.target = name
-        return p, f"{'Following' if p.action == 'follow' else 'Going to'} {name.title()}."
+        verb = {"follow": "Following", "goto_person": "Going to", "orbit": "Circling"}[p.action]
+        return p, f"{verb} {name.title()}" + (f", to the {side}." if p.action == "orbit" else ".")
 
 
 def _name_key(s: str) -> str:

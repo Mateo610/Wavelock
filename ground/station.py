@@ -148,13 +148,16 @@ class Station:
             s = self.link.snapshot()
             self.takeoff_xy = (s.x, s.y)          # session box is centered where we took off
 
-    def _start_behavior(self, name: str, target: str | None, gen: int) -> None:
+    def _start_behavior(self, name: str, target: str | None, gen: int, direction: int = 1) -> None:
         self.behaviors.stop("replaced by a new behaviour")      # waits for the old one, outside the lock
         with self._lock:
             if gen != self._stop_gen:                            # a land/hold/kill came in meanwhile
                 self.last_execution = (False, f"{name} not started: cancelled by a newer command")
                 return
-            self.behaviors.start(name, target)
+            if name == "orbit":
+                self.behaviors.start(name, target, direction=direction)
+            else:
+                self.behaviors.start(name, target)
 
     def _leave_manual(self) -> None:
         if self.manual_active:
@@ -210,7 +213,8 @@ class Station:
                 self.last_execution = (False, "no camera/behaviour runner attached to this station")
             else:
                 gen = self._stop_gen
-                after.append(lambda: self._start_behavior(sent["name"], sent.get("target"), gen))
+                after.append(lambda: self._start_behavior(sent["name"], sent.get("target"), gen,
+                                                          sent.get("direction", 1)))
         else:
             raise ValueError(f"unknown instruction {kind}")
         return after

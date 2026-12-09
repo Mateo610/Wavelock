@@ -17,6 +17,7 @@ class Detection:
     name: str | None = None          # identity, when something can tell (sim ground truth, face matcher)
     maybe: tuple[str, float] | None = None   # face looks like (name, score) but not sure enough to say
     feature: object = None           # clothing colour signature (ground.follow.appearance), or None
+    raised: bool | None = None       # hand raised above the head (lock-on gesture); None = not checked
 
     @property
     def cx(self) -> float:
@@ -44,6 +45,14 @@ class Track:
     confirmed: str | None = None                            # the pilot said "yes, that's Andy"
     rejected: set[str] = field(default_factory=set)         # the pilot said "no, that's not Andy"
     reidentified: int = 0                                   # times it came back after being lost
+    raised_since: float | None = None                       # hand up continuously since (lock-on gesture)
+    raised_last: float = 0.0
+
+    def raised_for(self, t: float) -> float:
+        """Seconds the hand has been up (short dropouts forgiven), 0 if it isn't."""
+        if self.raised_since is None or t - self.raised_last > 0.5:
+            return 0.0
+        return t - self.raised_since
 
     @property
     def name(self) -> str | None:

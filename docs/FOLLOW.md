@@ -56,6 +56,12 @@ The detector model downloads once on first run (`~/.cache/wavelock`).
   - **Arrive:** once found, it approaches and holds once it has been at 2 m, facing them, for 1 s.
   - **Faces only read within about 2 m.** If nobody in view is (or might be) Andy, it **flies up to each unknown person in turn**, nearest first and up to 5 people, to read their face. If they turn out to be Sam, it moves on and keeps turning to look.
   - **Gives up:** after a full circle, it holds.
+- **Lock-on:** raise a hand above your head for 1.5 s and the drone follows *you* ([GESTURES.md](GESTURES.md#lock-on-raise-a-hand-at-the-drone)). While idle it keeps tracking everyone in view, so ids show on the dashboard even when nothing is running.
+- **Orbit** ("circle around me", "orbit Andy to the left", the dashboard's Orbit button, MCP `orbit`):
+  - It circles the person at 2 m while facing them, sliding sideways at 0.25 m/s and turning to match.
+  - It finishes after a full circle, or after 60 s.
+  - The safety box (±2 m around takeoff) cuts a living-room orbit short. At the edge it turns back and sweeps the other way, so you get an **arc shot**.
+  - **Nothing senses obstacles.** Clear the circle before orbiting.
 - **"Follow Andy"** follows only the person named Andy, and ignores a bigger stranger in front. Plain "follow me" picks the biggest, most central person.
 - **"Is this Andy?"** If a face only *might* be Andy (a match score of 0.35–0.45, under the 0.45 needed to name someone):
   - The drone holds still and asks, with a photo of the person, on the dashboard. You can also say "yes" or "no".
@@ -84,6 +90,9 @@ Same clothes on someone else (a uniform, a couple in matching jackets) will fool
 | "Go to Andy": Sam in view, Andy behind-right | Turned to search, skipped Sam, arrived **2.16 m** from Andy, facing him (−2.5°) |
 | **Sam walks between the drone and Andy** (hides him ~1.3 s) | Stayed on Andy's track the whole time, never switched to Sam. Andy at 2.10 m, 0.1° off-centre afterwards. |
 | **Andy goes behind a bookshelf** (~4 s), Sam in view the whole time | Braked and waited, **re-identified Andy by his clothes** when he came out, same track, never locked onto Sam |
+| **Two people in view, Sam raises a hand for 2 s** | Nothing happened until the hand went up. Then it locked onto Sam (not Andy) and held **2.10 m**, 1.6° off-centre. |
+| **Orbit Andy, big room (box ±4.5 m)** | Full **360°** around him, distance **1.97–2.24 m**, then held |
+| **Orbit Andy, normal ±2 m box** | Turned back at the box edge and swept the other way. Furthest point **1.99 m** from takeoff. |
 | **"Go to Andy" with faces readable only within 2.3 m** | Flew up to Sam (3.3 m away) → "that's Sam" → turned, flew up to the next person → Andy → arrived **2.10 m** away, facing him |
 
 The virtual camera now also models clothes, people hiding each other, furniture hiding people, and faces that only read up close and face-on (`ground/follow/virtual.py`).
