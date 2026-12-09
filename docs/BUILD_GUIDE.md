@@ -262,8 +262,8 @@ Checks, in order (first failure rejects):
 
 | Device | Power | Signal | FC pads (fill in) | ArduPilot port |
 |---|---|---|---|---|
-| MTF-01 flow/ToF | 5V (check MTF-01 spec), GND | TX→FC RX, RX→FC TX | UART __ | SERIAL__ (MAVLink1, 115200) |
-| Wyvern Link VTX | VBAT (2–6S) or 12V BEC, GND | **Telemetry UART ↔ FC (crossed TX/RX) = our only command link** | UART __ | SERIAL__ (MAVLink2, match Wyvern baud) |
+| MTF-01 flow/ToF | 5 V from the GPS port, GND | TX→FC RX, RX→FC TX | UART3 (GPS port) | SERIAL3 (MAVLink1, 115) |
+| RunCam WiFiLink 2 | **12 V from the FC's HD VTX connector** (needs 9–22 V; never straight 5 V) | **6-pin cable to the HD VTX port = our only command link** (FC TX→VTX RX, FC RX→VTX TX) | UART2 | SERIAL2 (MAVLink2, 115) |
 | Downward LED | v1: FC 5V pad (always on). Later: GPIO → tiny MOSFET module | — | pad __ | (later) RELAYx / GPIO |
 | Battery | XT30 pigtail to main pads | — | BAT+/BAT− | — |
 | Motors ×4 | ESC motor pads | — | M1–M4 | — |
@@ -273,7 +273,7 @@ Checks, in order (first failure rejects):
 2. **Continuity test**: BAT+ to BAT− must NOT beep.
 3. **Motors**: trim wires to length (leave slack for duct clearance), tin, solder. Motor wire order doesn't matter yet (direction set in software/ESC).
 4. **MTF-01** on its UART; mount facing straight down, clear view of the floor, away from the battery shadow.
-5. **Wyvern Link**: power, **telemetry UART to the FC (crossed TX/RX)**, antennas (2 dipoles, vertical-ish, away from each other), camera ribbon routed without sharp bends.
+5. **WiFiLink 2**: the 6-pin cable to the FC's HD VTX connector (check pin 1 = 12 V against the FC diagram BEFORE power), antennas (2 dipoles, vertical-ish, away from each other), camera cable routed without sharp bends.
 6. **LED** last.
 7. Heat shrink / Kapton where anything could touch carbon or screws.
 8. 🔒 **First power-up through the smoke stopper.** If it trips → unplug, find the short.
@@ -295,10 +295,10 @@ Checks, in order (first failure rejects):
 4. Save the firmware version in `firmware/README.md`.
 ✅ QGC connects over USB, shows attitude moving when you tilt the board.
 
-### 7.2 Command link: MAVLink over the Wyvern (no RC receiver)
-The drone has no RC receiver. MAVLink rides the same wfb-ng link as the video: FC UART ↔ Wyvern telemetry UART ↔ 5.8GHz ↔ RTL8812AU on Pablo → UDP 14550.
-1. FC: `SERIALx_PROTOCOL 2`, `SERIALx_BAUD` = the Wyvern's telemetry baud (start at 115).
-2. Wyvern (web UI or `/etc/telemetry.conf` ⚠️ check the current OpenIPC docs): telemetry **on**, serial port = the one wired to the FC, same baud, MAVLink mode, **bidirectional** (uplink enabled).
+### 7.2 Command link: MAVLink over the WiFiLink (no RC receiver)
+The drone has no RC receiver. MAVLink rides the same wfb-ng link as the video: FC SERIAL2 (HD VTX port) ↔ WiFiLink telemetry UART ↔ 5.8GHz ↔ RTL8812AU on Pablo → UDP 14550.
+1. FC: set by `firmware/params/wavelock_real.parm` (`SERIAL2_PROTOCOL 2`, `SERIAL2_BAUD 115`).
+2. WiFiLink (OpenIPC Configurator or web UI; see [RADIO.md](RADIO.md)): telemetry **on**, serial port = the one wired to the FC, same baud, MAVLink mode, **bidirectional** (uplink enabled).
 3. Pablo: wfb-ng ground station running with the telemetry stream enabled → MAVLink on UDP 14550.
 4. Gamepad: plugged into Pablo; ground code sends RC overrides for **all four** sticks at ≥10 Hz.
 ✅ QGC on Pablo (or `ground/link` with `udpin:0.0.0.0:14550`) connects **over the air**; moving the gamepad sticks moves RC1–RC4 in QGC. 🔒 Don't fly until this passes.
@@ -309,22 +309,12 @@ The drone has no RC receiver. MAVLink rides the same wfb-ng link as the video: F
 3. Save; reconnect to the FC.
 ✅ QGC/MAVProxy shows `OPTICAL_FLOW` and rangefinder distance changing as you move it over a textured surface.
 
-### 7.4 OpenIPC: Wyvern Link + ground station `[T 7.7–7.8]`
-**Ground (Linux laptop or Pablo):**
-```bash
-sudo apt install dkms git
-git clone -b v5.2.20 https://github.com/svpcom/rtl8812au.git && cd rtl8812au && sudo ./dkms-install.sh
-# blacklist stock 88XXau modules if present, reboot, then confirm:
-ethtool -i <wlanX>      # driver should be rtl88xxau_wfb
-# install wfb-ng per its README (install_gs.sh), using your adapter's interface name
-```
-**Air (Wyvern Link):**
-1. Connect via the included USB-C/Ethernet adapter → open its web UI.
-2. Update OpenIPC firmware if offered (keep the version in `firmware/README.md`).
-3. Copy the **pairing key** so air and ground match (wfb-ng uses a key pair).
-4. Set the **same channel** on both; pick a 5.8GHz channel away from the home router (check with a Wi-Fi analyzer app).
-5. Start at **720p60, moderate bitrate**, power **25mW** indoors; go up only if the link breaks up.
-✅ Live video in GStreamer on the laptop; then in `ground/video` (§4.2).
+### 7.4 OpenIPC: WiFiLink 2 + ground station `[T 7.7–7.8]`
+Everything is in **[RADIO.md](RADIO.md)**:
+- **Pablo:** run `bash ground/radio/setup_pablo_radio.sh`. It installs the patched RTL8812AU driver (compile-tested on Pablo's kernel 7.0) and blocks the kernel's own `rtw88_8812au`, then sets up wfb-ng, the channel and the key.
+- **WiFiLink 2:** copy `gs.key` from its microSD card. Set the same channel (161) and the lowest TX power, and turn on bidirectional MAVLink telemetry at 115200 on the FC cable's UART.
+
+✅ `wfb-cli gs` shows decrypted packets, `python -m ground.video.view --codec h265` shows the camera, and the gamepad moves RC1–4 in QGC over the air.
 
 ---
 
@@ -463,8 +453,8 @@ All raw results → `docs/results/*.csv`; plots generated by a script in `tests/
 | GUIDED commands ignored | Not in GUIDED, no origin, wrong type mask/frame | Check mode, origin, mask bits |
 | Video breaks up indoors | Channel clash with home Wi-Fi, antenna orientation | Change channel, lower bitrate, reposition antennas |
 | Video lag grows | Buffering in pipeline | `appsink drop=1 max-buffers=1`; HW decode |
-| Wyvern overheating | No airflow on bench | Fan on the bench; shorter bench sessions |
-| No MAVLink over the Wyvern | Telemetry off, TX/RX not crossed, baud mismatch, uplink disabled | Check Wyvern telemetry config + wfb-ng GS telemetry stream; same baud both ends |
+| WiFiLink overheating | No airflow on bench | Fan on the bench; shorter bench sessions |
+| No MAVLink over the WiFiLink | Telemetry off, TX/RX not crossed, baud mismatch, uplink disabled | Check WiFiLink telemetry config + wfb-ng GS telemetry stream; same baud both ends |
 | Drone drifts/yaws on its own when overrides start | Only some RC channels overridden (no receiver → others read as garbage) | Always override all four sticks (`MavLink.rc_sticks`) |
 | MTF-01 not detected | mav_id = 1 on 4.5+ | Set mav_id 200 in MicoAssistant |
 | Motors hot after short hover | Props too heavy for motors / high hover throttle | Check `MOT_THST_HOVER`; try 3-blade ducted props |

@@ -1,9 +1,12 @@
+import socket
+import threading
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 
-from ground.video import sdp_for
+from ground.video import rtp_payload_type, sdp_for, sniff_payload_type
 
 ROOT = Path(__file__).resolve().parents[1]
 GZ = ROOT / "sim" / "gazebo"
@@ -23,6 +26,47 @@ def test_sdp_h265_real_drone():
 def test_sdp_rejects_bad_input(kw):
     with pytest.raises(ValueError):
         sdp_for(**kw)
+
+
+def rtp(pt: int, seq: int = 1) -> bytes:
+    return bytes([0x80, pt & 0x7F]) + seq.to_bytes(2, "big") + b"\x00" * 8 + b"payload"
+
+
+def test_rtp_payload_type_parsing():
+    assert rtp_payload_type(rtp(97)) == 97
+    assert rtp_payload_type(rtp(96)) == 96
+    assert rtp_payload_type(b"\x00" * 20) is None          # not RTP v2
+    assert rtp_payload_type(b"\x80\x60") is None          # too short
+
+
+def test_sniff_reads_the_senders_payload_type():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    stop = threading.Event()
+
+    def send():
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as tx:
+            n = 0
+            while not stop.is_set():
+                tx.sendto(rtp(97, n), ("127.0.0.1", port))
+                n += 1
+                time.sleep(0.02)
+
+    t = threading.Thread(target=send, daemon=True)
+    t.start()
+    try:
+        assert sniff_payload_type(port, timeout=2.0) == 97
+    finally:
+        stop.set()
+        t.join(1)
+
+
+def test_sniff_gives_up_quietly_without_a_stream():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    assert sniff_payload_type(port, timeout=0.5) is None
 
 
 def test_world_parses_and_has_drone_and_people():

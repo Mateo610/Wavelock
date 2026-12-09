@@ -63,11 +63,11 @@ The drone runs only ArduPilot; everything "smart" runs on the ground and reaches
 | Part | Pick |
 |---|---|
 | Flight controller + ESC | MicoAir743v2-AIO-35A (STM32H743, ArduPilot) |
-| Command link / manual control | No RC receiver: MAVLink over the Wyvern's wfb-ng link · PS4/PS5 gamepad on the ground station |
-| Motors / props | T-Motor F1404 4600KV · Gemfan D76 5-blade ducted |
+| Command link / manual control | No RC receiver: MAVLink over the WiFiLink's wfb-ng link · PS4/PS5 gamepad on the ground station |
+| Motors / props | Lumenier ZIP V2 1404 4600KV · HQProp T76 tri-blade (Gemfan D76 5-blade to compare), 76 mm ducted |
 | Indoor positioning | MicoAir MTF-01 optical flow + ToF rangefinder, downward LED |
-| Video | EMAX Wyvern Link OpenIPC (IMX415, 720p/1080p) → RTL8812AU + wfb-ng on the laptop |
-| Battery | 3S 650 mAh |
+| Video | RunCam WiFiLink 2, OpenIPC (IMX415, 720p/1080p, ~30 g) → RTL8812AU + wfb-ng on Pablo ([radio setup](docs/RADIO.md)) |
+| Battery | Tattu R-Line 3S 550 mAh (46 g) |
 | Frame | Custom parametric design — PETG-CF plate with ribbed arms + closed perimeter ring, TPU ducts |
 
 **Estimated takeoff weight: ~223 g** (under the 250 g FAA registration threshold). Full parts list with prices: [`docs/PROJECT.md`](docs/PROJECT.md#9-parts-list-prices-checked-2026-11-30-verify-at-checkout).
@@ -103,6 +103,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 │   ├── BUILD_GUIDE.md   # step-by-step build, firmware, params, tests, safety
 │   └── decisions/       # short records of design decisions
 ├── firmware/params/     # wavelock_real.parm (real drone, checked vs 4.7.3) + check_params.py
+├── ground/radio/        # Pablo ground radio: RTL8812AU driver + wfb-ng setup (docs/RADIO.md)
 ├── sim/                 # ArduPilot SITL configs; sim/gazebo/ = 3D room with people + drone camera
 ├── ground/              # ground software
 │   ├── link/            # MAVLink wrapper (same code for SITL and the real drone)
