@@ -136,7 +136,11 @@ class Arbiter:
                 self._last_velocity_t = now
             else:
                 self._last_discrete[cmd.source] = now
-            if PRIORITY[cmd.source] <= PRIORITY["voice"]:
+            if cmd.action in ("follow", "goto_person"):
+                # The behaviour acts on the requester's behalf: hand it the lock, or the requester's own
+                # lock would block the behaviour's first seconds. Higher-priority sources still preempt.
+                self._take_lock("follow", now)
+            elif PRIORITY[cmd.source] <= PRIORITY["voice"]:
                 self._take_lock(cmd.source, now)
         return decision
 

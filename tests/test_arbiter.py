@@ -251,3 +251,28 @@ def test_mcp_wall_request_refused(arb, clock):
     """The demo shot: an LLM asks for a 5 m dash into the wall."""
     d = arb.evaluate(Command(source="mcp", action="move", dx=5.0), flying(clock))
     assert not d.accepted and "step" in d.reason
+
+
+def test_follow_request_hands_the_lock_to_the_behaviour():
+    from ground.arbiter import Arbiter, Command
+
+    t = [100.0]
+    arb = Arbiter(clock=lambda: t[0])
+    s = healthy_state_for_lock_test(t[0])
+    assert arb.evaluate(Command(source="voice", action="follow"), s).accepted
+    t[0] += 0.1
+    d = arb.evaluate(Command(source="follow", action="velocity", vx=0.2, confidence=0.9), s)
+    assert d.accepted, d.reason
+    t[0] += 0.6
+    assert arb.evaluate(Command(source="voice", action="move", dx=0.5), s).accepted   # voice still preempts
+    t[0] += 0.1
+    d = arb.evaluate(Command(source="follow", action="velocity", vx=0.2, confidence=0.9), s)
+    assert not d.accepted and "priority" in d.reason
+
+
+def healthy_state_for_lock_test(now):
+    from ground.arbiter import VehicleState
+
+    return VehicleState(last_heartbeat_t=now, mode="GUIDED", armed=True, z=-1.0, flow_quality=200,
+                        flow_ok_since=now - 5, rangefinder_m=1.0, rangefinder_ok=True, origin_set=True,
+                        takeoff_xy=(0.0, 0.0))

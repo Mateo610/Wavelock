@@ -28,6 +28,7 @@ class Station:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         self.takeoff_xy: tuple[float, float] | None = None
         self.manual_active = False                    # gamepad has the sticks (LOITER)
+        self.behaviors = None                         # ground.follow.BehaviorRunner (follow / goto_person)
         self._manual_confirmed = False
         self._manual_t0 = 0.0
 
@@ -37,7 +38,7 @@ class Station:
         decision = self.arbiter.evaluate(cmd, state)
         t_sent = None
         if decision.accepted and decision.sent:
-            self._execute(decision.sent, state)
+            self._execute(decision.sent, state, cmd.source)
             t_sent = time.monotonic()
         self._log(decision, t_sent)
         level = logging.INFO if decision.accepted else logging.WARNING
@@ -50,6 +51,7 @@ class Station:
         (it is the last-resort safety control) but is still logged."""
         self.link.disarm(force=True)
         self.manual_active = False
+        self._stop_behaviors("kill")
         self.link.neutral_sticks()
         self._log_event("kill", "motor kill (force disarm)")
         log.warning("KILL: motors stopped")
@@ -74,17 +76,22 @@ class Station:
         self.link.rc_sticks(roll, pitch, throttle, yaw)
         return True
 
+    def _stop_behaviors(self, reason: str) -> None:
+        if self.behaviors is not None:
+            self.behaviors.stop(reason)
+
     def _leave_manual(self) -> None:
         if self.manual_active:
             self.manual_active = False
             self.link.neutral_sticks()     # centre BEFORE the mode change so nothing inherits a deflection
 
-    def _execute(self, sent: dict, state) -> None:
+    def _execute(self, sent: dict, state, source: str = "?") -> None:
         kind = sent["type"]
         link = self.link
         was_manual = self.manual_active
         if kind in ("land", "hold"):
             self._leave_manual()
+            self._stop_behaviors(f"{kind} ({source})")
         if kind == "hold" and was_manual:
             # leaving manual: back to GUIDED and brake there. Only when leaving manual: a plain "hold"
             # never switches mode, so it can't cancel a failsafe LAND.
@@ -111,13 +118,17 @@ class Station:
         elif kind == "velocity_body":
             link.velocity_body(sent["vx"], sent["vy"], sent["vz"], sent["yaw_rate"])
         elif kind == "manual_on":
+            self._stop_behaviors("pilot took manual control")
             link.neutral_sticks()          # centred first: LOITER must not inherit stale sticks
             link.set_mode("LOITER")
             self.manual_active = True
             self._manual_confirmed = False          # telemetry lags the mode switch a little
             self._manual_t0 = time.monotonic()
         elif kind == "behavior":
-            pass  # follow / goto_person behaviors live in ground/follow (not built yet)
+            if self.behaviors is None:
+                self.last_execution = (False, "no camera/behaviour runner attached to this station")
+            else:
+                self.behaviors.start(sent["name"], sent.get("target"))
         else:
             raise ValueError(f"unknown instruction {kind}")
 

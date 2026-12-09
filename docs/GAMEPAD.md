@@ -20,6 +20,7 @@ It runs headless, so plain SSH is fine. Ubuntu supports PS4/PS5 pads out of the 
 | **○** | Land | Also leaves manual mode. |
 | **□** | Hold (brake) | Leaves manual mode and switches back to GUIDED. |
 | **△** | Manual sticks on/off | On: LOITER. Off: back to GUIDED and brake. |
+| **Options** | Follow the person in view on/off | Needs a camera: run `python -m ground.follow.live` ([FOLLOW.md](FOLLOW.md)). |
 | Left stick ↑↓ | Climb / descend | Centred = hold altitude |
 | Left stick ←→ | Yaw | About 50°/s at full stick |
 | Right stick | Move forward/back/left/right | Speed request, max about 0.3 m/s. **Let go = it stops and holds position.** |

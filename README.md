@@ -38,7 +38,7 @@ flowchart LR
         W[Webcam] --> G[Gesture<br/>MediaPipe]
         M[Mic / push-to-talk] --> V[Voice<br/>Whisper + parser + local LLM]
         L[LLM client] --> MCP[MCP server]
-        VID[HD video in<br/>wfb-ng → GStreamer] --> F[Follow / Go-to<br/>YOLO + tracker + face match]
+        VID[HD video in<br/>wfb-ng → RTP] --> F[Follow / Go-to<br/>person detector + tracker + face match]
         G --> A{{Safety Arbiter}}
         V --> A
         MCP --> A
@@ -126,7 +126,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 194 unit tests (arbiter, station, gestures, voice, MCP, gamepad, video, link, params); SITL skips
+   uv run pytest              # 241 unit tests (arbiter, station, gestures, voice, MCP, gamepad, follow, video, link, params)
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -148,7 +148,11 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    ```bash
    uv sync --extra gamepad && uv run python -m ground.gamepad.live --url tcp:127.0.0.1:5760
    ```
-4. Run the 14 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, and 7 gamepad flights incl. kill and "Pablo dies mid-stick"):
+   Follow a person on the Gazebo camera (Options on the pad toggles it; [follow guide](docs/FOLLOW.md)):
+   ```bash
+   uv sync --extra vision && uv run python -m ground.follow.live --url tcp:127.0.0.1:5760
+   ```
+4. Run the 17 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, 7 gamepad flights incl. kill and "Pablo dies mid-stick", and 3 closed-loop follow flights on a virtual camera):
    ```bash
    WAVELOCK_SITL=tcp:127.0.0.1:5760 uv run pytest -m sitl -s
    ```
@@ -177,13 +181,22 @@ Why takeoff climbs in ALT_HOLD first: [`docs/decisions/0001-flow-only-takeoff.md
 
 Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--test-protocols--metrics).
 
+**Simulation so far** (ArduPilot SITL, scored on ground truth; hardware numbers replace these):
+
+| Test | Result |
+|---|---|
+| Follow a person walking sideways (hold 2.0 m) | median **2.09 m** (1.79–2.34), person within **4.5°** of centre |
+| "Go to Andy" with someone else in view | searched, skipped the wrong person, arrived **2.16 m** away, facing him |
+| Pablo dies while the stick is held full forward | ArduPilot lands by itself after **~1.1 m** of drift |
+| Lost target | braked to **0.02 m/s** and held |
+
 ---
 
 ## Safety & privacy
 
-- **Pilot override always wins:** physical kill switch and mode switch on the radio, enforced by the flight controller — not by our software.
+- **Pilot override always wins:** the PS controller's L1+R1 kill, plus hold, land and manual sticks, outrank every gesture, voice, LLM and follow command. If Pablo or the link dies, ArduPilot itself lands within 3 s (no RC receiver, so this is the failsafe that matters, and it's SITL-tested at full stick).
 - **Indoor limits:** ≤ 0.5 m/s, ≤ 2 m altitude, safety box around the takeoff point, ≥ 1.5 m from people, ducted props.
-- **Every failsafe lands** (radio loss, laptop loss, low battery, bad position estimate). No return-to-launch indoors.
+- **Every failsafe lands** (link loss, ground-station loss, low battery, bad position estimate). No return-to-launch indoors.
 - **Face data stays local:** reference photos and embeddings never leave our machines, are git-ignored, and can be deleted per person. Only people who agree get enrolled; everyone in published video has consented.
 - Flown under FAA recreational rules (TRUST certificate; < 250 g).
 

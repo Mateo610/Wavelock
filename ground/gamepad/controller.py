@@ -6,6 +6,7 @@ Buttons (PlayStation names, SDL names in brackets):
   O                 [b]                             land
   []                [x]                             hold: brake in GUIDED (also leaves manual)
   /\\               [y]                             toggle manual sticks (LOITER) <-> GUIDED hold
+  Options           [start]                         follow the person in view on/off (needs a camera)
 Sticks only fly the drone in manual mode. Losing the controller in manual -> hold (brake in GUIDED).
 """
 
@@ -80,6 +81,9 @@ class GamepadController:
                 self._submit("hold")
             else:
                 self._submit("manual")
+        elif "start" in pressed:
+            runner = getattr(self.station, "behaviors", None)
+            self._submit("stop_follow" if runner is not None and runner.active else "follow")
 
         self._takeoff_hold(f, held)
 
