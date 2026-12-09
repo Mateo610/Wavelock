@@ -46,8 +46,8 @@ jobs:
           pip install --user empy==3.3.4 pexpect future lxml
           git clone -q --depth 1 --branch "$AP_TAG" --recurse-submodules --shallow-submodules \
             https://github.com/ArduPilot/ardupilot.git ~/ardupilot
-          ARDUPILOT=~/ardupilot bash sim/gazebo/patch_ardupilot.sh
-          cd ~/ardupilot && ./waf configure --board sitl && ./waf copter
+          ARDUPILOT=~/ardupilot bash sim/gazebo/patch_ardupilot.sh     # applies the patch, configures, builds
+          cd ~/ardupilot
           python3 Tools/autotest/param_metadata/param_parse.py --vehicle ArduCopter --format json
           mkdir -p ~/ardupilot-sitl/build/sitl/bin ~/ardupilot-sitl/Tools/autotest/default_params
           cp build/sitl/bin/arducopter ~/ardupilot-sitl/build/sitl/bin/

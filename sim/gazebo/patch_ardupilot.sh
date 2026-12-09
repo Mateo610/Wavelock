@@ -27,6 +27,7 @@ done
 
 if [ "$changed" = 1 ] || [ "${FORCE_BUILD:-0}" = 1 ]; then
   echo "rebuilding SITL copter..."
+  [ -d "$AP/build/sitl" ] || (cd "$AP" && ./waf configure --board sitl)    # fresh checkout: configure first
   (cd "$AP" && ./waf copter)
 fi
 echo "ArduPilot SITL is patched."
