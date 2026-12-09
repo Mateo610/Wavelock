@@ -21,7 +21,6 @@ concurrency:
 
 env:
   AP_TAG: Copter-4.7.3
-  CACHE_KEY: sitl-Copter-4.7.3-${{ hashFiles('sim/gazebo/patches/*.patch') }}
 
 jobs:
   build:
@@ -34,7 +33,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/ardupilot-sitl
-          key: ${{ env.CACHE_KEY }}
+          key: sitl-${{ env.AP_TAG }}-${{ hashFiles('sim/gazebo/patches/*.patch') }}
       - name: Build ArduPilot SITL (only when not cached)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -79,7 +78,7 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: ~/ardupilot-sitl
-          key: ${{ env.CACHE_KEY }}
+          key: sitl-${{ env.AP_TAG }}-${{ hashFiles('sim/gazebo/patches/*.patch') }}
           fail-on-cache-miss: true
       - uses: astral-sh/setup-uv@v6
         with:
