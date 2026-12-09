@@ -1,6 +1,7 @@
 # End-to-end flights in ArduPilot SITL (Copter 4.7.3 + Wavelock's patch): takeoff, the arbiter's
 # refusals, failsafes, gamepad, gestures, voice->MCP, follow / go-to / orbit, the dashboard API.
-# ~20 min. Runs on pushes to main that touch flight code, weekly, and by hand (Actions tab -> Run).
+# The flights run as 9 parallel jobs (~5 min wall clock); ArduPilot is built once and cached.
+# Runs on pushes to main that touch flight code, weekly, and by hand (Actions tab -> Run workflow).
 name: SITL flights
 on:
   workflow_dispatch:
@@ -20,25 +21,20 @@ concurrency:
 
 env:
   AP_TAG: Copter-4.7.3
+  CACHE_KEY: sitl-Copter-4.7.3-${{ hashFiles('sim/gazebo/patches/*.patch') }}
 
 jobs:
-  flights:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.12"
-          enable-cache: true
-
       - name: Cached SITL build
         id: cache
         uses: actions/cache@v4
         with:
           path: ~/ardupilot-sitl
-          key: sitl-${{ env.AP_TAG }}-${{ hashFiles('sim/gazebo/patches/*.patch') }}
-
+          key: ${{ env.CACHE_KEY }}
       - name: Build ArduPilot SITL (only when not cached)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -53,21 +49,51 @@ jobs:
           cp build/sitl/bin/arducopter ~/ardupilot-sitl/build/sitl/bin/
           cp Tools/autotest/default_params/copter.parm ~/ardupilot-sitl/Tools/autotest/default_params/
           cp apm.pdef.json ~/ardupilot-sitl/
-
-      - name: Install
-        run: uv sync --locked --extra dev --extra vision --extra mcp --extra gamepad
-
       - name: Parameter files vs ArduPilot 4.7.3 metadata (unknown names are silently ignored)
         run: |
-          uv run python firmware/params/check_params.py --pdef ~/ardupilot-sitl/apm.pdef.json \
+          python3 firmware/params/check_params.py --pdef ~/ardupilot-sitl/apm.pdef.json \
             firmware/params/wavelock_real.parm sim/sitl_indoor.parm sim/gazebo/gazebo.parm
 
+  flights:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: scenarios + failsafes, file: test_scenarios }
+          - { name: gamepad, file: test_gamepad_flight }
+          - { name: gestures, file: test_gesture_flight }
+          - { name: voice + MCP, file: test_voice_mcp_flight }
+          - { name: dashboard API, file: test_app_flight }
+          - { name: Gazebo JSON rangefinder, file: test_gazebo_json }
+          - { name: "follow: basics + go-to", file: test_follow_flight,
+              k: "walking_sideways or disappears or searches_past_sam" }
+          - { name: "follow: crossing, bookshelf, faces", file: test_follow_flight,
+              k: "walks_between or bookshelf or read_faces" }
+          - { name: "follow: lock-on + orbit", file: test_follow_flight, k: "raise_a_hand or orbit" }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/ardupilot-sitl
+          key: ${{ env.CACHE_KEY }}
+          fail-on-cache-miss: true
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked --extra dev --extra vision --extra mcp --extra gamepad
       - name: Fly
-        run: ARDUPILOT=~/ardupilot-sitl PYTHON=".venv/bin/python" tests/sitl/run_all.sh
-
+        run: |
+          ARDUPILOT=~/ardupilot-sitl PYTHON=".venv/bin/python" PYTEST_K="${{ matrix.k }}" \
+            SITL_LOGS=/tmp/sitl-logs tests/sitl/run_all.sh "${{ matrix.file }}"
       - name: Logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sitl-logs
-          path: /tmp/wavelock-sitl-logs
+          name: sitl-logs-${{ strategy.job-index }}
+          path: /tmp/sitl-logs

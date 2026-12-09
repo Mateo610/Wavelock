@@ -172,7 +172,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    ```bash
    make sitl                  # = ARDUPILOT=~/ardupilot tests/sitl/run_all.sh  (one file: tests/sitl/run_all.sh follow)
    ```
-   GitHub Actions runs the unit tests on every push ([CI](.github/workflows/ci.yml)) and all the SITL flights on pushes to `main` that touch flight code, plus weekly ([SITL flights](.github/workflows/sitl.yml): builds ArduPilot 4.7.3 with our patch once, then caches it). `make check` runs the same lint and unit tests locally. `pre-commit install` runs ruff on every commit.
+   GitHub Actions runs the unit tests on every push ([CI](.github/workflows/ci.yml)) and all the SITL flights on pushes to `main` that touch flight code, plus weekly ([SITL flights](.github/workflows/sitl.yml): builds ArduPilot 4.7.3 with our patch once and caches it, then flies 9 parallel jobs in about 5 minutes). `make check` runs the same lint and unit tests locally. `pre-commit install` runs ruff on every commit.
 
    **Session report:** every decision and the drone's height, mode and battery go into `logs/decisions.jsonl`. `uv run python -m ground.logview` turns that into one HTML page per session: a height chart, every command by input with accepted or refused, the most common refusals, and input-to-drone latency. The dashboard shows it at **/logs**.
 
