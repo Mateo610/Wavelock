@@ -17,6 +17,11 @@ WORLD="${WORLD:-wavelock_room.sdf}"
 source "$HERE/env.sh"
 
 [ -x "$BIN" ] || { echo "SITL not built at $BIN - run sim/gazebo/setup_pablo.sh"; exit 1; }
+if ! grep -q "RNG_1 << i" "$AP/libraries/SITL/SIM_JSON.cpp"; then
+  echo "ArduPilot isn't patched (SITL would drop the Gazebo rangefinder -> 'Rangefinder 1: No Data')."
+  echo "Run once:  bash $HERE/patch_ardupilot.sh"
+  exit 1
+fi
 [ -f "$HERE/models/wavelock_iris/model.sdf" ] || { echo "model missing - run: python3 $HERE/make_model.py"; exit 1; }
 
 PIDS=()
@@ -29,13 +34,14 @@ echo "starting Gazebo: gz sim ${GZ_ARGS[*]}"
 gz sim "${GZ_ARGS[@]}" &
 PIDS+=($!)
 
-# SITL talks to the ArduPilotPlugin over JSON/UDP 9002. Param order matters: later files win, so our
-# indoor file (no GPS, SITL flow + rangefinder, fence, failsafes) overrides the Gazebo iris defaults.
+# SITL talks to the ArduPilotPlugin over JSON/UDP 9002. Param order matters: later files win.
+# copter.parm (SITL basics) -> sitl_indoor.parm (no GPS, flow + rangefinder, fence, failsafes) ->
+# gazebo.parm (frame). The rangefinder comes from the Gazebo lidar (rng_1); flow is simulated by SITL.
 WORK="${SITL_WORKDIR:-/tmp/wavelock-gz-sitl}"
 mkdir -p "$WORK"
 [ "${WIPE:-1}" = "1" ] && rm -f "$WORK/eeprom.bin"
 (cd "$WORK" && exec "$BIN" --model JSON --speedup 1 -I0 --home 40.0,-75.0,0,0 \
-  --defaults "$AP/Tools/autotest/default_params/copter.parm,$AP/Tools/autotest/default_params/gazebo-iris.parm,$SIM/sitl_indoor.parm") \
+  --defaults "$AP/Tools/autotest/default_params/copter.parm,$SIM/sitl_indoor.parm,$HERE/gazebo.parm") \
   > "$WORK/sitl.log" 2>&1 &
 PIDS+=($!)
 echo "SITL started (log: $WORK/sitl.log) - MAVLink on tcp:127.0.0.1:5760"

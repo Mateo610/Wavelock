@@ -37,6 +37,7 @@ if [ ! -x "$AP/build/sitl/bin/arducopter" ]; then
 else
   echo "already built: $AP/build/sitl/bin/arducopter"
 fi
+ARDUPILOT="$AP" bash "$HERE/patch_ardupilot.sh"     # backport: SITL JSON rangefinder fix (4.7.3 bug)
 
 say "4/5 ardupilot_gazebo plugin at $APG"
 [ -d "$APG" ] || git clone https://github.com/ArduPilot/ardupilot_gazebo.git "$APG"

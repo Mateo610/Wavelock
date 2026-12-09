@@ -84,7 +84,8 @@ Then, on the Mac: `pip install -e ".[vision]" && python -m ground.video.view`.
 | People don't show up | Their meshes download from Gazebo Fuel on the first run, which needs internet. Watch the terminal. |
 | 3D window is very slow in NoMachine | Pablo has no monitor plugged in, so it renders in software. An HDMI dummy plug (about $8) gives the 3090 a real display. |
 | `camera topic ... never appeared` | Run `gz topic -l \| grep camera` and compare the topic name with `CAM_TOPIC` in the run script. |
-| `PreArm: Rangefinder 1: No Data` / takeoff refused "no rangefinder data" | Old model without the downward lidar. `git pull && python3 sim/gazebo/make_model.py`, restart. The run script should print `rangefinder lidar publishing`. |
+| `PreArm: Rangefinder 1: No Data` / takeoff refused "no rangefinder data" | Two causes, both fixed: (1) ArduPilot 4.7.3 drops the Gazebo rangefinder (SITL JSON bug, fixed upstream): `bash sim/gazebo/patch_ardupilot.sh` once; the run script refuses to start until it's patched. (2) Old drone model without the downward lidar: `python3 sim/gazebo/make_model.py`. The run script should print `rangefinder lidar publishing`. |
+| `PreArm: Accels inconsistent` for the first ~10–30 s | Normal: ArduPilot needs the IMUs to agree for 10 s after boot. The ground code waits for pre-arm OK. Only a problem if it never clears. |
 | Arming refused | The same pre-arm rules apply as in plain SITL. Wait for `prearm ok` (about 20 s after boot). Takeoff climbs in ALT_HOLD first. See [docs/decisions/0001](../../docs/decisions/0001-flow-only-takeoff.md). |
 
 ## Git: pull before you push

@@ -1,0 +1,5 @@
+# Gazebo-only parameters, loaded AFTER copter.parm and sim/sitl_indoor.parm (later files win).
+# Replaces ArduPilot's gazebo-iris.parm, which also turns on an analog sonar + IRLock precision landing
+# that we don't want.
+FRAME_CLASS 1      # quad
+FRAME_TYPE 1       # X
