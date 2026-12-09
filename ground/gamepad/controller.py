@@ -42,8 +42,10 @@ def _background(fn: Callable[[], None]) -> None:
 
 
 class GamepadController:
-    def __init__(self, station, tuning: StickTuning = DEFAULT_TUNING, runner=_background):
+    def __init__(self, station, tuning: StickTuning = DEFAULT_TUNING, runner=_background,
+                 goto_target: str | None = None):
         self.station = station
+        self.goto_target = goto_target.lower() if goto_target else None   # Options = go to this person
         self.tuning = tuning
         self.runner = runner               # takeoff blocks ~10-20 s: run it off the input loop
         self._prev: frozenset[str] = frozenset()
@@ -83,7 +85,12 @@ class GamepadController:
                 self._submit("manual")
         elif "start" in pressed:
             runner = getattr(self.station, "behaviors", None)
-            self._submit("stop_follow" if runner is not None and runner.active else "follow")
+            if runner is not None and runner.active:
+                self._submit("stop_follow")
+            elif self.goto_target:
+                self._submit("goto_person", target=self.goto_target)
+            else:
+                self._submit("follow")
 
         self._takeoff_hold(f, held)
 
@@ -131,11 +138,11 @@ class GamepadController:
             self._event("takeoff requested (X held)")
             self.runner(go)
 
-    def _submit(self, action: str, confirmed: bool = False) -> None:
+    def _submit(self, action: str, confirmed: bool = False, target: str | None = None) -> None:
         if self._busy.is_set() and action != "arm_takeoff":
             self._event(f"{action}: ignored, takeoff in progress (use L1+R1 to kill)")
             return
-        d = self.station.submit(Command(source="pilot_ui", action=action, confirmed=confirmed))
+        d = self.station.submit(Command(source="pilot_ui", action=action, confirmed=confirmed, target=target))
         self._event(f"{action}: {'OK' if d.accepted else 'REFUSED'} - {d.reason}")
 
     def _event(self, msg: str) -> None:

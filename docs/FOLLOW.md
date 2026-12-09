@@ -56,5 +56,5 @@ The detector model downloads once on first run (`~/.cache/wavelock`).
 ## Not yet
 
 - **Real person detection** has only run with a stand-in. The MediaPipe model can't download in the cloud workspace, so `--detect-only` on Pablo is its first real test. Gazebo's people are low-detail animated meshes. If the detector misses them, tell me and we'll try EfficientDet-Lite2 or YOLO on the 3090.
-- **"Go to Andy" in Gazebo:** all three Gazebo people share one mesh, and the real drone will need a **face gallery** (Andy's photo → face embedding → match). That's the next piece. Until then, `goto_person` works where names are known (the SITL virtual camera).
+- **"Go to Andy":** names come from the **face gallery** ([FACES.md](FACES.md)), with `--goto andy` + **Options**. In Gazebo all three people share one mesh, so faces can't tell them apart there. `goto_person` is flight-tested in SITL with the virtual camera's ground-truth names.
 - **Camera FOV:** the real WiFiLink lens is 160°, not Gazebo's 103°. Pass `--hfov` once measured, because the distance maths depends on it.

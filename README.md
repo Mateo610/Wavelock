@@ -126,7 +126,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 241 unit tests (arbiter, station, gestures, voice, MCP, gamepad, follow, video, link, params)
+   uv run pytest              # 262 unit tests (arbiter, station, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -151,6 +151,10 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    Follow a person on the Gazebo camera (Options on the pad toggles it; [follow guide](docs/FOLLOW.md)):
    ```bash
    uv sync --extra vision && uv run python -m ground.follow.live --url tcp:127.0.0.1:5760
+   ```
+   Enrol someone for "go to Andy" ([face gallery](docs/FACES.md); consent required, only embeddings are stored):
+   ```bash
+   uv run python -m ground.faces enroll andy photos/andy*.jpg --consent && uv run python -m ground.faces webcam
    ```
 4. Run the 17 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, 7 gamepad flights incl. kill and "Pablo dies mid-stick", and 3 closed-loop follow flights on a virtual camera):
    ```bash
@@ -197,7 +201,7 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 - **Pilot override always wins:** the PS controller's L1+R1 kill, plus hold, land and manual sticks, outrank every gesture, voice, LLM and follow command. If Pablo or the link dies, ArduPilot itself lands within 3 s (no RC receiver, so this is the failsafe that matters, and it's SITL-tested at full stick).
 - **Indoor limits:** ≤ 0.5 m/s, ≤ 2 m altitude, safety box around the takeoff point, ≥ 1.5 m from people, ducted props.
 - **Every failsafe lands** (link loss, ground-station loss, low battery, bad position estimate). No return-to-launch indoors.
-- **Face data stays local:** reference photos and embeddings never leave our machines, are git-ignored, and can be deleted per person. Only people who agree get enrolled; everyone in published video has consented.
+- **Face data stays local:** photos are read once and never stored; only embeddings are kept (`~/.local/share/wavelock/faces`, outside the repo), and `python -m ground.faces delete <name>` forgets a person. `enroll` refuses to run without `--consent`; everyone in published video has consented.
 - Flown under FAA recreational rules (TRUST certificate; < 250 g).
 
 ---

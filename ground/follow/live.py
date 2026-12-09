@@ -3,8 +3,9 @@
     python -m ground.follow.live --detect-only                     # 1. just show person boxes (no drone)
     python -m ground.follow.live --url tcp:127.0.0.1:5760          # 2. Gazebo: fly + follow (PS controller)
     python -m ground.follow.live --url udpin:0.0.0.0:14550 --codec h265   # real drone
+    python -m ground.follow.live --url ... --goto andy             # Options = go to Andy (face gallery)
 
-PS controller: hold X = take off · Options = follow the person in view on/off · O = land · [] = hold
+PS controller: hold X = take off · Options = follow (or --goto NAME) on/off · O = land · [] = hold
                /\\ = manual sticks · L1+R1 = KILL
 Keyboard (in the window): f = follow on/off · h = hold · l = land · q = quit
 The window needs a desktop (NoMachine or a monitor); over plain SSH add --no-window.
@@ -61,6 +62,8 @@ def main() -> None:
     ap.add_argument("--no-window", action="store_true", help="no video window (plain SSH)")
     ap.add_argument("--no-gamepad", action="store_true")
     ap.add_argument("--hfov", type=float, default=None, help="camera horizontal FOV in deg (default 103)")
+    ap.add_argument("--goto", metavar="NAME", help="Options / f go to this enrolled person instead of follow")
+    ap.add_argument("--no-faces", action="store_true", help="don't recognise faces (skip the gallery)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s", datefmt="%H:%M:%S")
     if not args.detect_only and not args.url:
@@ -75,7 +78,21 @@ def main() -> None:
 
     cam_model = CameraModel(hfov_deg=args.hfov) if args.hfov else CameraModel()
     print("loading person detector...")
-    perception = CameraPerception(VideoSource(args.codec, args.port), PersonDetector()).start()
+    matcher = None
+    if not args.no_faces:
+        from ground.faces import FaceMatcher, Gallery
+
+        gallery = Gallery()
+        if len(gallery):
+            from ground.faces.engine import FaceEngine
+
+            matcher = FaceMatcher(FaceEngine(), gallery)
+            print(f"face gallery: {', '.join(gallery.people())}")
+        elif args.goto:
+            ap.error(f"--goto {args.goto}: nobody is enrolled (python -m ground.faces enroll ...)")
+    if args.goto and matcher is not None and args.goto.lower() not in matcher.gallery.people():
+        ap.error(f"--goto {args.goto}: not enrolled; enrolled: {', '.join(matcher.gallery.people())}")
+    perception = CameraPerception(VideoSource(args.codec, args.port), PersonDetector(), matcher).start()
     print(f"video: RTP {args.codec} on UDP {args.port}")
 
     link = station = runner = pad = gc = None
@@ -96,7 +113,7 @@ def main() -> None:
                 from ground.gamepad.controller import GamepadController
                 from ground.gamepad.live import Pad
 
-                pad, gc = Pad(), GamepadController(station)
+                pad, gc = Pad(), GamepadController(station, goto_target=args.goto)
             except Exception as e:  # noqa: BLE001 - controller is optional here
                 print(f"(no gamepad: {e})")
 
@@ -124,9 +141,12 @@ def main() -> None:
                     break
                 if station is not None and key in (ord("f"), ord("h"), ord("l")):
                     action = {ord("h"): "hold", ord("l"): "land"}.get(key)
+                    target = None
                     if action is None:
-                        action = "stop_follow" if runner.active else "follow"
-                    d = station.submit(Command(source="pilot_ui", action=action))
+                        start = "goto_person" if args.goto else "follow"
+                        action = "stop_follow" if runner.active else start
+                        target = args.goto.lower() if action == "goto_person" else None
+                    d = station.submit(Command(source="pilot_ui", action=action, target=target))
                     print(f"  key: {action}: {'OK' if d.accepted else 'REFUSED'} - {d.reason}")
             else:
                 time.sleep(0.03)

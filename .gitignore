@@ -15,6 +15,10 @@ logs/
 
 # Face data — NEVER commit (privacy)
 ground/follow/gallery/
+# face data never goes in git (the gallery lives in ~/.local/share/wavelock/faces anyway)
+*.npy
+/photos/
+face_photos/
 
 # Secrets / keys (wfb-ng pairing keys, API keys)
 *.key
