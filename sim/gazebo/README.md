@@ -1,6 +1,6 @@
 # Gazebo 3D sim: start here
 
-This is the 3D version of our simulator: an 8 × 8 m living room with furniture and three animated people. A quadcopter flies there with a **fixed forward camera**, mounted where the Wyvern Link camera will be on the real drone. It runs the same ArduPilot firmware and the same indoor parameters as `sim/run_sitl.sh` (no GPS, optical flow + rangefinder). The camera streams to **UDP 5600**, the same port the real drone's video will use.
+This is the 3D version of our simulator: an 8 × 8 m living room with furniture and three animated people. A quadcopter flies there with a **fixed forward camera**, mounted where the WiFiLink 2 camera will be on the real drone. It runs the same ArduPilot firmware and the same indoor parameters as `sim/run_sitl.sh` (no GPS, optical flow + rangefinder). The camera streams to **UDP 5600**, the same port the real drone's video will use.
 
 Everything runs **natively on Pablo** (Ubuntu, RTX 3090). **No Docker.**
 
