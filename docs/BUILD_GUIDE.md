@@ -304,8 +304,8 @@ The drone has no RC receiver. MAVLink rides the same wfb-ng link as the video: F
 ✅ QGC on Pablo (or `ground/link` with `udpin:0.0.0.0:14550`) connects **over the air**; moving the gamepad sticks moves RC1–RC4 in QGC. 🔒 Don't fly until this passes.
 
 ### 7.3 MTF-01
-1. Connect via USB-UART to MicoAssistant.
-2. Set output protocol **mav-apm**; set **mav_id = 200** (needed on ArduPilot 4.5+).
+1. Connect to MicoAssistant: USB-UART adapter, **or no adapter** using ArduPilot serial passthrough (FC on USB, `SERIAL_PASS1 0`, `SERIAL_PASS2 3` for the MTF-01 on SERIAL3, then MicoAssistant on the FC's COM port; see MicoAir's "Serial Passthrough" guide).
+2. Set output protocol **mav-apm**; set **mav_id = 200** (needed on ArduPilot 4.5+). The parameter file already sets SERIAL3 for it.
 3. Save; reconnect to the FC.
 ✅ QGC/MAVProxy shows `OPTICAL_FLOW` and rangefinder distance changing as you move it over a textured surface.
 
@@ -330,81 +330,19 @@ ethtool -i <wlanX>      # driver should be rtl88xxau_wfb
 
 ## 8. Phase G — ArduPilot parameter baseline
 
-Save as `firmware/params/baseline.param`; load in QGC; commit every change with a reason.
-⚠️ Every value below is a **starting point to verify** against the ArduPilot Copter parameter docs for your firmware version.
+**The file is ready: [`firmware/params/wavelock_real.parm`](../firmware/params/wavelock_real.parm).** Load it in QGC (Parameters → Load from file → Write) and reboot **twice**: flow, rangefinder and notch sub-parameters only appear after the first reboot. Commit every later change with a reason.
 
-```
-# Frame & motors
-FRAME_CLASS 1            # Quad
-FRAME_TYPE 1             # X
-MOT_PWM_TYPE 6           # DShot600
-SERVO_BLH_BDMASK 15      # bidirectional DShot on motors 1-4 (for RPM notch) ⚠️ check board/ESC support
-MOT_SPIN_ARM / MOT_SPIN_MIN   # set after motor test (§9)
-MOT_THST_HOVER           # learned in flight (MOT_HOVER_LEARN 2)
+What's in it:
+- Ports for the MicoAir743v2 target: WiFiLink on SERIAL2 (HD VTX connector, MAVLink2), MTF-01 on SERIAL3 (GPS port, MAVLink1, no forwarding).
+- No GPS, no compass (yaw source None), flow + rangefinder EKF.
+- Battery failsafe at 3.5 V/cell (keeps the WiFiLink above its 9 V minimum).
+- DShot600 with bi-directional RPM feeding the harmonic notch.
+- No-receiver handling and every failsafe, fence and speed limit.
 
-# Battery
-BATT_MONITOR 4           # analog V+I (board docs give BATT_VOLT_MULT / BATT_AMP_PERVLT)
-BATT_LOW_VOLT 10.5       # 3S
-BATT_CRT_VOLT 10.2
-BATT_FS_LOW_ACT 1        # Land
-BATT_FS_CRT_ACT 1        # Land
-
-# No GPS, no compass
-GPS1_TYPE 0
-COMPASS_ENABLE 0
-
-# Flow + rangefinder (MTF-01 over MAVLink)
-SERIAL<flow>_PROTOCOL 1
-SERIAL<flow>_BAUD 115
-SERIAL<flow>_OPTIONS 1024
-FLOW_TYPE 5
-RNGFND1_TYPE 10
-RNGFND1_ORIENT 25
-RNGFND1_MAX 8.0          # metres in 4.7
-FLOW_ORIENT_YAW 0        # 🔒 confirm with the flow-vs-attitude check (§9.5)
-
-# EKF3 sources
-EK3_SRC1_POSXY 0
-EK3_SRC1_VELXY 5
-EK3_SRC1_POSZ 2          # rangefinder; compare with 1 (baro) + EK3_RNG_USE_HGT
-EK3_SRC1_VELZ 0
-EK3_SRC1_YAW 0           # ⚠️ no compass
-
-# Command link: MAVLink over the Wyvern (no RC receiver)
-SERIAL<wyvern>_PROTOCOL 2   # MAVLink2
-SERIAL<wyvern>_BAUD 115     # match the Wyvern telemetry baud ⚠️
-RC_OVERRIDE_TIME 1.0        # ground re-sends sticks at 4 Hz (never releases; see docs/GAMEPAD.md)
-LAND_REPOSITION 0           # no sticks in LAND (no receiver)
-
-# Failsafes — everything LANDS, nothing RTLs indoors 🔒
-FS_THR_ENABLE 0          # no RC receiver fitted (verified 4.7.3)
-FS_GCS_ENABLE 5          # GCS (laptop) loss → Land (verified 4.7.3)
-FS_GCS_TIMEOUT 3
-FS_OPTIONS 0             # GCS loss lands in EVERY mode — no sticks to fall back on (SITL-tested)
-FS_EKF_ACTION 1          # Land
-
-# Fence: altitude ceiling only
-FENCE_ENABLE 1
-FENCE_TYPE 1             # max altitude
-FENCE_ALT_MAX 2.5
-FENCE_MARGIN 1.0         # LOITER soft ceiling = 1.5 m (default 2 m margin pushed LOITER DOWN to 0.5 m)
-FENCE_ACTION 2           # Always Land (verified 4.7.3)
-
-# Gentle indoor limits (ArduPilot 4.7 names — m/s and degrees; verified against Copter-4.7.3 source)
-LOIT_SPEED_MS 0.5        # (pre-4.7: LOIT_SPEED in cm/s)
-WPNAV_SPD 0.5            # (pre-4.7: WPNAV_SPEED in cm/s)
-PILOT_SPD_UP 0.5         # (pre-4.7: PILOT_SPEED_UP)
-ATC_ANGLE_MAX 20         # degrees (pre-4.7: ANGLE_MAX in centidegrees)
-
-# Harmonic notch (after first hover, §10.2)
-INS_HNTCH_ENABLE 1
-INS_HNTCH_MODE 3         # ESC telemetry (bi-dir DShot RPM)
-INS_HNTCH_REF 1
-INS_HNTCH_FREQ / BW      # from FFT/log analysis
-
-# Logging
-LOG_BITMASK default + IMU raw for the first flights; INS_LOG_BAT_* for FFT
-```
+How it's checked:
+- **Names and ranges** against the ArduPilot 4.7.3 metadata: `python3 firmware/params/check_params.py --pdef ~/ardupilot/apm.pdef.json firmware/params/wavelock_real.parm`. This matters because ArduPilot **silently ignores** unknown names. That's how `WPNAV_SPD` (not a 4.7 name; it's `WP_SPD`) went unnoticed and the sim flew GUIDED moves at the 10 m/s default.
+- **Same behaviour as the sim:** `tests/test_params.py` fails if a behaviour parameter (failsafes, fence, limits, EKF sources) differs from `sim/sitl_indoor.parm`. All 14 SITL flights run with those exact rules.
+- **Bench-only values** (frame offsets, rangefinder ground clearance, battery voltage calibration, pole count) are marked `BENCH` in the file.
 
 ---
 

@@ -102,7 +102,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 │   ├── PROJECT.md       # goals, decisions, parts list, task breakdown
 │   ├── BUILD_GUIDE.md   # step-by-step build, firmware, params, tests, safety
 │   └── decisions/       # short records of design decisions
-├── firmware/params/     # ArduPilot parameter files (versioned)
+├── firmware/params/     # wavelock_real.parm (real drone, checked vs 4.7.3) + check_params.py
 ├── sim/                 # ArduPilot SITL configs; sim/gazebo/ = 3D room with people + drone camera
 ├── ground/              # ground software
 │   ├── link/            # MAVLink wrapper (same code for SITL and the real drone)
@@ -125,7 +125,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 165 unit tests (arbiter, station, gestures, voice, MCP, gamepad, video, link); SITL skips
+   uv run pytest              # 194 unit tests (arbiter, station, gestures, voice, MCP, gamepad, video, link, params); SITL skips
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash

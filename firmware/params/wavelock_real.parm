@@ -1,0 +1,102 @@
+# Wavelock real drone - ArduCopter 4.7.3 on MicoAir743v2-AIO-35A (ArduPilot target: MicoAir743v2)
+# MTF-01 flow + lidar, RunCam WiFiLink 2 (OpenIPC), NO RC receiver, NO compass, NO GPS, 3S 550 mAh.
+#
+# Load: QGroundControl/Mission Planner -> Parameters -> Load from file -> Write -> REBOOT.
+# Reboot TWICE: FLOW_*, RNGFND1_* and INS_HNTCH_* sub-parameters only appear after the first reboot.
+# Every name is checked against the 4.7.3 source by firmware/params/check_params.py.
+# Same flight behaviour as sim/sitl_indoor.parm (all 14 SITL flights pass with those settings).
+# Lines marked BENCH are set/verified during bring-up (docs/BUILD_GUIDE.md).
+
+# ---------------------------------------------------------------- frame
+FRAME_CLASS 1               # quad
+FRAME_TYPE 1                # X. Motor order + spin direction: verify with QGC motor test, props OFF (BENCH)
+
+# ---------------------------------------------------------------- serial ports (MicoAir743v2 hwdef)
+# SERIAL2 = UART2 = the SH1.0-6P "HD VTX" connector (12 V + UART) -> RunCam WiFiLink 2.
+# Default there is DisplayPort OSD; we want MAVLink so commands + telemetry ride the wfb-ng link.
+SERIAL2_PROTOCOL 2          # MAVLink2
+SERIAL2_BAUD 115            # must equal the WiFiLink (OpenIPC) telemetry serial baud (BENCH)
+# SERIAL3 = UART3 = GPS port (no GPS fitted) -> MTF-01. Per ArduPilot's MTF-01 page: MAVLink1, 115200,
+# don't forward. The MTF-01 itself must be set (MicoAssistant, or ArduPilot serial passthrough) to
+# protocol "mav_apm" with mav_id 200: with the default id 1, ArduPilot >= 4.5 may ignore it (BENCH).
+SERIAL3_PROTOCOL 1          # MAVLink1
+SERIAL3_BAUD 115
+SERIAL3_OPTIONS 1024        # bit 10: don't forward MAVLink to/from the sensor
+OSD_TYPE 0                  # no OSD (the HD VTX port is carrying MAVLink, not DisplayPort)
+
+# ---------------------------------------------------------------- navigation sensors
+GPS1_TYPE 0                 # no GPS
+COMPASS_ENABLE 0            # no compass on the AIO
+EK3_SRC1_YAW 0              # None: heading from gyros (slow drift; fine for a relative indoor frame)
+FLOW_TYPE 5                 # MAVLink (MTF-01)
+FLOW_ORIENT_YAW 0           # cdeg. Confirm with the flow-vs-attitude check before relying on it (BENCH)
+RNGFND1_TYPE 10             # MAVLink (MTF-01 lidar)
+RNGFND1_ORIENT 25           # down
+RNGFND1_MIN 0.02            # m (MTF-01 dead zone 2 cm)
+RNGFND1_MAX 8.0             # m
+RNGFND1_GNDCLR 0.05         # m: lidar height above the floor when landed. MEASURE on the frame (BENCH)
+EK3_SRC1_POSXY 0            # no absolute position
+EK3_SRC1_VELXY 5            # horizontal velocity from optical flow
+EK3_SRC1_POSZ 2             # height from the rangefinder
+EK3_SRC1_VELZ 0
+
+# ---------------------------------------------------------------- battery (3S 550 mAh, AIO sensors)
+BATT_MONITOR 4              # analog voltage + current (board default)
+BATT_VOLT_MULT 21.12        # MicoAir "Voltage Factor"; check against a multimeter (BENCH)
+BATT_AMP_PERVLT 14.14       # MicoAir "Current Factor"
+BATT_CAPACITY 550
+BATT_ARM_VOLT 11.1          # V: refuse to arm below 3.7 V/cell
+BATT_LOW_VOLT 10.5          # V: 3.5 V/cell -> land. Also keeps the WiFiLink (needs >= 9 V) powered
+BATT_CRT_VOLT 9.9           # V: 3.3 V/cell
+BATT_FS_VOLTSRC 1           # use sag-compensated voltage (no false triggers on punch-outs)
+BATT_FS_LOW_ACT 1           # Land
+BATT_FS_CRT_ACT 1           # Land
+MOT_BAT_VOLT_MAX 12.6       # thrust scaling across the pack (3S full)
+MOT_BAT_VOLT_MIN 9.9        # 3S empty
+
+# ---------------------------------------------------------------- motors / ESC (Bluejay, bi-directional DShot)
+MOT_PWM_TYPE 6              # DShot600
+SERVO_DSHOT_ESC 2           # BLHeli_S/BlueJay
+SERVO_BLH_BDMASK 15         # bi-directional DShot on outputs 1-4 -> per-motor RPM
+SERVO_BLH_POLES 14          # 1404 motors are 12N14P. Wrong value = wrong RPM in the logs (BENCH: check)
+MOT_THST_HOVER 0.25         # starting guess for a ~210 g 3" ducted quad; learned in flight
+MOT_HOVER_LEARN 2           # learn and save hover throttle
+
+# ---------------------------------------------------------------- vibration: RPM harmonic notch
+INS_HNTCH_ENABLE 1          # reboot after this, then the rest appear
+INS_HNTCH_MODE 3            # follow ESC telemetry RPM (needs bi-directional DShot above)
+INS_HNTCH_REF 1
+INS_HNTCH_FREQ 80           # Hz floor
+INS_HNTCH_BW 40             # Hz
+INS_LOG_BAT_MASK 1          # log raw IMU batches -> before/after FFT plots for the write-up
+
+# ---------------------------------------------------------------- no RC receiver: PS controller via MAVLink
+FS_THR_ENABLE 0             # no receiver -> no RC failsafe; link loss is the GCS failsafe below
+RC_OVERRIDE_TIME 1.0        # s. Ground re-sends sticks at 4 Hz and never releases (docs/GAMEPAD.md)
+LAND_REPOSITION 0           # LAND ignores roll/pitch "sticks"
+MAV_GCS_SYSID 255           # our ground station's system id (pymavlink default); 4.7 name
+
+# ---------------------------------------------------------------- failsafes: everything lands indoors
+FS_GCS_ENABLE 5             # ground station (Pablo) or link lost -> Land
+FS_GCS_TIMEOUT 3            # s
+FS_OPTIONS 0                # land in EVERY mode on GCS loss (no sticks to fall back on)
+FS_EKF_ACTION 1             # Land
+
+# ---------------------------------------------------------------- altitude fence (XY box is the ground arbiter's)
+FENCE_ENABLE 1
+FENCE_TYPE 1                # max altitude only
+FENCE_ALT_MAX 2.5           # m. range-ok: docs say 10-1000 (outdoor) but AC_Fence uses it as-is; SITL-tested
+FENCE_MARGIN 1.0            # m: LOITER soft ceiling = 1.5 m
+FENCE_ACTION 2              # Always Land
+
+# ---------------------------------------------------------------- gentle indoor limits (4.7 names/units)
+LOIT_SPEED_MS 0.5           # m/s
+WP_SPD 0.5                  # m/s (GUIDED moves)
+WP_YAW_BEHAVIOR 0           # never auto-yaw: 'move right' strafes, doesn't turn the camera away
+PILOT_SPD_UP 0.5            # m/s
+ATC_ANGLE_MAX 20            # deg
+
+# ---------------------------------------------------------------- NOT set here on purpose
+# FLOW_POS_X/Y/Z, RNGFND1_POS_X/Y/Z: sensor offsets from the CG, measured on the built frame (BENCH)
+# Rate PIDs: start from defaults; tune after the first stable hovers (QuikTune / Autotune in a big room)
+# Downward LED: v1 is wired always-on, no parameter needed
