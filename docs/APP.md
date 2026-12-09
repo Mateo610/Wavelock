@@ -39,6 +39,7 @@ It prints the dashboard URL, which includes a token, for example `http://pablo:8
 | "Is this Andy?" | It pops up when a face only *might* be the person you asked for. It shows a photo of them, with **Yes** / **No** buttons (or say "yes" / "no"). The drone holds still until you answer, or for 15 s. |
 | Voice | Type a command, or **hold to talk** into the laptop mic. The history shows what it heard, the reply, accepted or refused with the reason, and the latency. |
 | Decisions | Every arbiter decision from every source, newest first, with the reason |
+| Session log ↗ | Opens **/logs**: this session's report (height chart, commands by input, refusals, latency). Built from the same log file as `python -m ground.logview`. |
 | System | Status of each component: camera, gamepad, voice, gestures, MCP. Also the last flight-controller messages. |
 
 Every button is an ordinary `pilot_ui` command, so it goes through the same arbiter as the controller.

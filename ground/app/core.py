@@ -84,6 +84,32 @@ class App:
         self.components["mcp"] = self.mcp_url
         return self.mcp_url
 
+    def start_telemetry_log(self, hz_armed: float = 2.0, idle_every_s: float = 5.0) -> None:
+        """Height, mode, position and battery into the session log (2 Hz armed, every 5 s on the ground,
+        and on every mode/arm change), so the session report can draw how the drone actually flew."""
+        def loop():
+            last_t, last_key = 0.0, None
+            while not self._stop.is_set():
+                s, now = self.link.snapshot(), time.monotonic()
+                key = (s.mode, s.armed)
+                due = (1.0 / hz_armed) if s.armed else idle_every_s
+                if key != last_key or now - last_t >= due:
+                    ox, oy = self.station.takeoff_xy or (s.x, s.y)
+                    self.station.log_record({
+                        "t": time.time(), "kind": "telemetry", "mode": s.mode, "armed": s.armed,
+                        "alt": round(s.alt, 3), "north": round(s.x - ox, 3), "east": round(s.y - oy, 3),
+                        "yaw": round(s.yaw_deg, 1), "battery_v": s.battery_v, "flow_q": s.flow_quality})
+                    last_t, last_key = now, key
+                self._stop.wait(0.1)
+
+        self._spawn(loop, "wavelock-telemetry-log")
+
+    def log_report(self) -> str:
+        from ground.logview import load, report_html
+
+        p = self.station.log_path
+        return report_html(load(p) if p.exists() else [], f"Wavelock — {p.name}")
+
     def _spawn(self, fn, name: str) -> None:
         t = threading.Thread(target=fn, daemon=True, name=name)
         t.start()

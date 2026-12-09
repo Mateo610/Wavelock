@@ -410,3 +410,16 @@ def test_spoken_no_answers_the_question(rig):
 def test_question_jpg_404_when_nothing_is_asked(rig):
     _, _, base, *_ = rig
     assert req(base, "/question.jpg")[0] == 404
+
+
+def test_session_log_page_and_telemetry_logging(rig):
+    app, link, base, *_ = rig
+    app.start_telemetry_log(hz_armed=20)
+    req(base, "/api/command", {"action": "hold"})
+    assert until(lambda: sum('"kind": "telemetry"' in ln
+                             for ln in app.station.log_path.read_text().splitlines()) >= 3)
+    r = urllib.request.Request(base + "/logs", headers={"X-Wavelock-Token": TOKEN})
+    with urllib.request.urlopen(r, timeout=5) as resp:
+        page = resp.read().decode()
+    assert "Height (m) over the session" in page and '"action":"hold"' in page
+    assert req(base, "/logs", token=None)[0] == 401

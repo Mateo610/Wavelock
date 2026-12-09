@@ -1,0 +1,30 @@
+# Lint + unit tests on every push and pull request. Fast (~1 min): no simulator, no models.
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked --extra dev --extra vision --extra mcp --extra gamepad
+      - name: Lint
+        run: uv run ruff check ground tests sim firmware
+      - name: "Unit tests (incl. the voice phrase set: 0 wrong commands)"
+        run: uv run pytest -q tests --ignore=tests/sitl

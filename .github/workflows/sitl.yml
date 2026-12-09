@@ -1,0 +1,73 @@
+# End-to-end flights in ArduPilot SITL (Copter 4.7.3 + Wavelock's patch): takeoff, the arbiter's
+# refusals, failsafes, gamepad, gestures, voice->MCP, follow / go-to / orbit, the dashboard API.
+# ~20 min. Runs on pushes to main that touch flight code, weekly, and by hand (Actions tab -> Run).
+name: SITL flights
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - "ground/**"
+      - "sim/**"
+      - "tests/sitl/**"
+      - ".github/workflows/sitl.yml"
+
+concurrency:
+  group: sitl-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  AP_TAG: Copter-4.7.3
+
+jobs:
+  flights:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Cached SITL build
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/ardupilot-sitl
+          key: sitl-${{ env.AP_TAG }}-${{ hashFiles('sim/gazebo/patches/*.patch') }}
+
+      - name: Build ArduPilot SITL (only when not cached)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq g++ git python3-pip
+          pip install --user empy==3.3.4 pexpect future lxml
+          git clone -q --depth 1 --branch "$AP_TAG" --recurse-submodules --shallow-submodules \
+            https://github.com/ArduPilot/ardupilot.git ~/ardupilot
+          ARDUPILOT=~/ardupilot bash sim/gazebo/patch_ardupilot.sh
+          cd ~/ardupilot && ./waf configure --board sitl && ./waf copter
+          python3 Tools/autotest/param_metadata/param_parse.py --vehicle ArduCopter --format json
+          mkdir -p ~/ardupilot-sitl/build/sitl/bin ~/ardupilot-sitl/Tools/autotest/default_params
+          cp build/sitl/bin/arducopter ~/ardupilot-sitl/build/sitl/bin/
+          cp Tools/autotest/default_params/copter.parm ~/ardupilot-sitl/Tools/autotest/default_params/
+          cp apm.pdef.json ~/ardupilot-sitl/
+
+      - name: Install
+        run: uv sync --locked --extra dev --extra vision --extra mcp --extra gamepad
+
+      - name: Parameter files vs ArduPilot 4.7.3 metadata (unknown names are silently ignored)
+        run: |
+          uv run python firmware/params/check_params.py --pdef ~/ardupilot-sitl/apm.pdef.json \
+            firmware/params/wavelock_real.parm sim/sitl_indoor.parm sim/gazebo/gazebo.parm
+
+      - name: Fly
+        run: ARDUPILOT=~/ardupilot-sitl PYTHON=".venv/bin/python" tests/sitl/run_all.sh
+
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sitl-logs
+          path: /tmp/wavelock-sitl-logs

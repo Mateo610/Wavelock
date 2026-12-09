@@ -1,5 +1,8 @@
 # Wavelock
 
+[![CI](https://github.com/Mateo610/Wavelock/actions/workflows/ci.yml/badge.svg)](https://github.com/Mateo610/Wavelock/actions/workflows/ci.yml)
+[![SITL flights](https://github.com/Mateo610/Wavelock/actions/workflows/sitl.yml/badge.svg)](https://github.com/Mateo610/Wavelock/actions/workflows/sitl.yml)
+
 **A sub-250 g, mostly 3D-printed indoor drone you fly with your hands and your voice — and that can find a specific person in a room and follow them.**
 
 > Status: 🛠️ **Design complete, build in progress.** Frame CAD v0.5 is done and printable; parts are on order; ground software is being built in simulation first. Results and demo video will land here as they happen.
@@ -110,7 +113,8 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 │   ├── arbiter/         # safety core
 │   ├── app/             # the single ground process + laptop dashboard (docs/APP.md)
 │   ├── gesture/  voice/  follow/  faces/  gamepad/  mcp_server/  video/
-├── tests/
+├── tests/               # unit tests; tests/sitl/ = end-to-end flights (run_all.sh)
+├── .github/workflows/   # CI (lint + unit, every push) and SITL flights (ArduPilot built + cached)
 └── media/               # demo clips, plots
 ```
 
@@ -127,7 +131,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 352 unit tests (arbiter, station, app + dashboard, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
+   uv run pytest              # 358 unit tests (arbiter, station, app + dashboard, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -164,10 +168,13 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    ```bash
    uv run python -m ground.faces enroll andy photos/andy*.jpg --consent && uv run python -m ground.faces webcam
    ```
-4. Run the 25 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, 7 gamepad flights incl. kill and "Pablo dies mid-stick", 9 closed-loop follow flights on a virtual camera incl. someone walking between, a bookshelf, flying up to read faces, raise-a-hand lock-on and orbits, and 2 flights through the dashboard API incl. land cancelling a takeoff):
+4. Run the 26 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, 7 gamepad flights incl. kill and "Pablo dies mid-stick", 9 closed-loop follow flights on a virtual camera incl. someone walking between, a bookshelf, flying up to read faces, raise-a-hand lock-on and orbits, 2 flights through the dashboard API incl. land cancelling a takeoff, and the Gazebo-JSON rangefinder check). Each file gets a fresh SITL:
    ```bash
-   WAVELOCK_SITL=tcp:127.0.0.1:5760 uv run pytest -m sitl -s
+   make sitl                  # = ARDUPILOT=~/ardupilot tests/sitl/run_all.sh  (one file: tests/sitl/run_all.sh follow)
    ```
+   GitHub Actions runs the unit tests on every push ([CI](.github/workflows/ci.yml)) and all the SITL flights on pushes to `main` that touch flight code, plus weekly ([SITL flights](.github/workflows/sitl.yml): builds ArduPilot 4.7.3 with our patch once, then caches it). `make check` runs the same lint and unit tests locally. `pre-commit install` runs ruff on every commit.
+
+   **Session report:** every decision and the drone's height, mode and battery go into `logs/decisions.jsonl`. `uv run python -m ground.logview` turns that into one HTML page per session: a height chart, every command by input with accepted or refused, the most common refusals, and input-to-drone latency. The dashboard shows it at **/logs**.
 
 5. **3D sim (Gazebo):** a living room with walking people and a forward camera streaming on UDP 5600, running natively on Ubuntu with no Docker. Remote from a Mac over Tailscale + VS Code Remote-SSH + NoMachine. See [`sim/gazebo/README.md`](sim/gazebo/README.md).
    ```bash
@@ -237,6 +244,7 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 - [ ] Assembly, bring-up, first hover, vibration tuning
 - [ ] Gesture + voice on hardware
 - [x] Re-ID by clothes, crossings, occlusion, "Is this Andy?", fly up to read faces, land after lost (SITL)
+- [x] CI: lint + unit tests on every push; SITL flights on main + weekly; session report (`ground.logview`, dashboard /logs)
 - [x] Raise-a-hand lock-on (drone camera) and orbit / arc shot (SITL)
 - [ ] Follow me / "go to Andy" on hardware
 - [ ] Metrics, demo video, write-up

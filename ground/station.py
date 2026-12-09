@@ -45,6 +45,7 @@ class Station:
         self._stop_gen = 0                                     # bumps whenever behaviours are stopped
         self.recent: deque[dict] = deque(maxlen=50)            # last decisions/events, for the dashboard
         self.last_command_t = 0.0                              # last accepted command from a person
+        self._file_lock = threading.Lock()                     # decisions + telemetry share one log
 
     @property
     def taking_off(self) -> bool:
@@ -222,8 +223,13 @@ class Station:
     def _log_event(self, action: str, reason: str) -> None:
         rec = {"t": time.time(), "source": "pilot_ui", "action": action, "accepted": True, "reason": reason}
         self.recent.append(rec)
-        with self.log_path.open("a") as f:
-            f.write(json.dumps(rec) + "\n")
+        self.log_record(rec)
+
+    def log_record(self, rec: dict) -> None:
+        """Append one JSON line to the session log (decisions, events, telemetry; see ground.logview)."""
+        line = json.dumps(rec) + "\n"
+        with self._file_lock, self.log_path.open("a") as f:
+            f.write(line)
 
     def _log(self, d: Decision, t_sent: float | None) -> None:
         rec = {
@@ -239,5 +245,4 @@ class Station:
         }
         if not (d.command.action == "velocity" and d.accepted):    # 10 Hz follow stream: keep it off the UI
             self.recent.append({k: rec[k] for k in ("t", "source", "action", "accepted", "reason")})
-        with self.log_path.open("a") as f:
-            f.write(json.dumps(rec) + "\n")
+        self.log_record(rec)

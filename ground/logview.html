@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavelock session log</title>
+<style>
+  .viz-root {
+    color-scheme: dark;
+    --bg: #0d1014; --surface-1: #151a20; --line: #242c35; --grid: #222a33;
+    --text-primary: #e6ebf0; --text-secondary: #8b97a3;
+    --series-1: #338ced;               /* height line, follow stretches */
+    --good: #0aac23; --critical: #dc3c3d;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text-primary);
+         font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-secondary);
+       margin: 0 0 10px; font-weight: 600; }
+  .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  select, input[type=text] { font: inherit; color: var(--text-primary); background: #0f1317;
+       border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  .card { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 14px;
+          margin-bottom: 14px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .tile .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .tile .k { color: var(--text-secondary); font-size: 12px; }
+  .chart { position: relative; }
+  svg { display: block; width: 100%; overflow: visible; }
+  svg text { fill: var(--text-secondary); font: 11px system-ui, sans-serif; }
+  .axis line, .grid line { stroke: var(--grid); }
+  .tip { position: absolute; pointer-events: none; background: #222b35; border: 1px solid var(--line);
+         border-radius: 8px; padding: 7px 10px; font-size: 12px; max-width: 340px; opacity: 0;
+         transition: opacity .1s; z-index: 2; }
+  .tip b { display: block; font-size: 13px; color: var(--text-primary); }
+  .tip .s { color: var(--text-secondary); }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend svg { display: inline-block; width: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #1c232b; vertical-align: top; }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+  td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ok { color: var(--good); } .no { color: var(--critical); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+  .scroll { max-height: 480px; overflow: auto; }
+  .empty { color: var(--text-secondary); padding: 20px 0; }
+</style>
+</head>
+<body class="viz-root">
+<div class="wrap">
+  <h1 id="title">Wavelock session log</h1>
+  <div class="filters">
+    <label>Session <select id="session"></select></label>
+    <span class="tile-note" id="when" style="color:var(--text-secondary)"></span>
+  </div>
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card">
+    <h2>Height (m) over the session</h2>
+    <div class="chart" id="alt-chart"><div class="tip"></div></div>
+  </div>
+
+  <div class="card">
+    <h2>Commands by input over the session</h2>
+    <div class="chart" id="lane-chart"><div class="tip"></div></div>
+    <div class="legend">
+      <span><svg width="12" height="12"><circle cx="6" cy="6" r="4" fill="var(--good)"/></svg>accepted</span>
+      <span><svg width="12" height="12"><circle cx="6" cy="6" r="4" fill="none" stroke="var(--critical)" stroke-width="2"/></svg>refused</span>
+      <span><svg width="18" height="12"><rect x="1" y="3" width="16" height="6" rx="3" fill="var(--series-1)" opacity=".55"/></svg>follow / go-to / orbit steering</span>
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <h2>Input → sent to the drone (accepted commands)</h2>
+      <table id="latency"><thead><tr><th>Input</th><th>Commands</th><th>Median</th><th>95th pct</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card">
+      <h2>Most common refusals</h2>
+      <table id="refusals"><thead><tr><th>Reason</th><th>Times</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Every decision</h2>
+    <div class="filters">
+      <input type="text" id="q" placeholder="filter: voice, refused, land, box…">
+      <label><input type="checkbox" id="only-no"> refused only</label>
+    </div>
+    <div class="scroll"><table id="events"><thead><tr><th>Time</th><th>Input</th><th>Action</th><th>Details</th><th>Result</th><th>Reason</th><th>ms</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const DATA = /*DATA*/null;
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const M = { l: 70, r: 16, t: 14, b: 28 };          // shared margins: both charts' x axes line up
+const fmtT = (s) => s < 60 ? `${+s.toFixed(1)} s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+let S = null;
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function cell(tr, text, cls) { const td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; }
+function niceTicks(max, n) {
+  const step = Math.pow(10, Math.floor(Math.log10(max / n))) * [1, 2, 5, 10].find(m => max / (Math.pow(10, Math.floor(Math.log10(max / n))) * m) <= n);
+  const out = []; for (let v = 0; v <= max + 1e-9; v += step) out.push(+v.toFixed(6)); return out;
+}
+function tip(box, html, x, y) {
+  const t = box.querySelector(".tip");
+  t.replaceChildren(...html); t.style.opacity = 1;
+  const w = box.clientWidth, tw = t.offsetWidth;
+  t.style.left = Math.min(Math.max(0, x + 12), w - tw) + "px"; t.style.top = Math.max(0, y - 10) + "px";
+}
+function hideTip(box) { box.querySelector(".tip").style.opacity = 0; }
+function line(bold, rest) { const b = document.createElement("b"); b.textContent = bold; const s = document.createElement("div"); s.className = "s"; s.textContent = rest; return [b, s]; }
+
+function xAxis(svg, x, W, H, dur) {
+  const g = el("g", { class: "axis" }, svg);
+  for (const v of niceTicks(Math.max(dur, 1), Math.max(3, Math.floor((W - M.l - M.r) / 90)))) {
+    el("line", { x1: x(v), x2: x(v), y1: M.t, y2: H - M.b }, g);
+    const t = el("text", { x: x(v), y: H - M.b + 16, "text-anchor": "middle" }, g); t.textContent = fmtT(v);
+  }
+}
+
+function altChart() {
+  const box = $("alt-chart"); box.querySelectorAll("svg").forEach(s => s.remove());
+  const tel = S.telemetry;
+  if (!tel.length) { const p = document.createElement("div"); p.className = "empty"; p.textContent = "No telemetry in this session (logged by the ground app)."; box.prepend(p); return; }
+  box.querySelectorAll(".empty").forEach(e => e.remove());
+  const W = box.clientWidth, H = 220, dur = Math.max(S.duration_s, 1);
+  const top = Math.max(1.5, ...tel.map(r => r[1])) * 1.1;
+  const x = (t) => M.l + (W - M.l - M.r) * t / dur, y = (a) => H - M.b - (H - M.t - M.b) * a / top;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Height over time" });
+  box.prepend(svg);
+  xAxis(svg, x, W, H, dur);
+  const g = el("g", { class: "grid" }, svg);
+  for (const v of niceTicks(top, 4)) {
+    el("line", { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v) }, g);
+    const t = el("text", { x: M.l - 8, y: y(v) + 4, "text-anchor": "end" }, g); t.textContent = v + " m";
+  }
+  // mode changes: a short label on the top edge
+  let prev = null, lastX = -1e9;
+  for (const r of tel) {
+    if (r[2] !== prev) {
+      el("line", { x1: x(r[0]), x2: x(r[0]), y1: M.t, y2: H - M.b, stroke: "#2c3642", "stroke-dasharray": "2 3" }, svg);
+      if (x(r[0]) > lastX) {                                      // label only where it fits
+        const t = el("text", { x: x(r[0]) + 3, y: M.t + 9 }, svg); t.textContent = r[2] || "?";
+        lastX = x(r[0]) + 3 + t.getComputedTextLength() + 8;
+      }
+      prev = r[2];
+    }
+  }
+  // the line, broken where telemetry has gaps
+  let d = "", lastT = null;
+  for (const r of tel) { d += (lastT === null || r[0] - lastT > 6 ? "M" : "L") + x(r[0]).toFixed(1) + "," + y(r[1]).toFixed(1); lastT = r[0]; }
+  el("path", { d, fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round" }, svg);
+  const hair = el("line", { y1: M.t, y2: H - M.b, stroke: "var(--text-secondary)", "stroke-width": 1, opacity: 0 }, svg);
+  const dot = el("circle", { r: 4, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 2, opacity: 0 }, svg);
+  svg.addEventListener("pointermove", (ev) => {
+    const r0 = svg.getBoundingClientRect(), px = (ev.clientX - r0.left) * W / r0.width;
+    const t = (px - M.l) / (W - M.l - M.r) * dur;
+    let best = tel[0]; for (const r of tel) if (Math.abs(r[0] - t) < Math.abs(best[0] - t)) best = r;
+    hair.setAttribute("x1", x(best[0])); hair.setAttribute("x2", x(best[0])); hair.setAttribute("opacity", .6);
+    dot.setAttribute("cx", x(best[0])); dot.setAttribute("cy", y(best[1])); dot.setAttribute("opacity", 1);
+    tip(box, line(`${best[1].toFixed(2)} m`, `${fmtT(best[0])} · ${best[2] || "?"} · ${best[3] ? "armed" : "disarmed"}`),
+        ev.clientX - r0.left, ev.clientY - r0.top);
+  });
+  svg.addEventListener("pointerleave", () => { hair.setAttribute("opacity", 0); dot.setAttribute("opacity", 0); hideTip(box); });
+}
+
+function laneChart() {
+  const box = $("lane-chart"); box.querySelectorAll("svg, .empty").forEach(s => s.remove());
+  const used = new Set(S.events.map(e => e.source)); if (S.follow.length) used.add("follow");
+  const lanes = DATA.lanes.filter(l => used.has(l)).concat([...used].filter(l => !DATA.lanes.includes(l)));
+  if (!lanes.length) { const p = document.createElement("div"); p.className = "empty"; p.textContent = "No commands in this session."; box.prepend(p); return; }
+  const W = box.clientWidth, lh = 30, H = M.t + M.b + lanes.length * lh, dur = Math.max(S.duration_s, 1);
+  const x = (t) => M.l + (W - M.l - M.r) * t / dur, y = (s) => M.t + lanes.indexOf(s) * lh + lh / 2;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Commands by input over time" });
+  box.prepend(svg);
+  xAxis(svg, x, W, H, dur);
+  for (const l of lanes) {
+    el("line", { x1: M.l, x2: W - M.r, y1: y(l), y2: y(l), stroke: "var(--grid)" }, svg);
+    const t = el("text", { x: M.l - 8, y: y(l) + 4, "text-anchor": "end" }, svg); t.textContent = l.replace("pilot_ui", "pilot");
+  }
+  for (const [a, b, n] of S.follow) {
+    const r = el("rect", { x: x(a), y: y("follow") - 3, width: Math.max(3, x(b) - x(a)), height: 6, rx: 3, fill: "var(--series-1)", opacity: .55 }, svg);
+    const hit = el("rect", { x: x(a), y: y("follow") - 12, width: Math.max(12, x(b) - x(a)), height: 24, fill: "transparent" }, svg);
+    hit.addEventListener("pointermove", (ev) => { const r0 = box.getBoundingClientRect();
+      tip(box, line(`${(b - a).toFixed(1)} s steering`, `${fmtT(a)} → ${fmtT(b)} · ${n} velocity commands`), ev.clientX - r0.left, ev.clientY - r0.top); });
+    hit.addEventListener("pointerleave", () => hideTip(box));
+  }
+  for (const e of S.events) {
+    const cx = x(e.t), cy = y(e.source);
+    const g = el("g", { tabindex: 0 }, svg);
+    if (e.ok) el("circle", { cx, cy, r: 4.5, fill: "var(--good)", stroke: "var(--surface-1)", "stroke-width": 2 }, g);
+    else { el("circle", { cx, cy, r: 4.5, fill: "var(--surface-1)", stroke: "var(--critical)", "stroke-width": 2 }, g); }
+    const hit = el("circle", { cx, cy, r: 12, fill: "transparent" }, g);
+    const show = (ev) => { const r0 = box.getBoundingClientRect();
+      const px = ev.clientX ? ev.clientX - r0.left : cx, py = ev.clientY ? ev.clientY - r0.top : cy;
+      tip(box, line(`${e.action}${e.params ? " · " + e.params : ""}  ${e.ok ? "✓" : "✗"}`,
+        `${fmtT(e.t)} · ${e.source} · ${e.reason}${e.ms != null ? ` · ${e.ms} ms` : ""}`), px, py); };
+    hit.addEventListener("pointermove", show); g.addEventListener("focus", show);
+    hit.addEventListener("pointerleave", () => hideTip(box)); g.addEventListener("blur", () => hideTip(box));
+  }
+}
+
+function tables() {
+  const lt = $("latency").tBodies[0]; lt.replaceChildren();
+  for (const r of S.latency) { const tr = document.createElement("tr"); cell(tr, r.source); cell(tr, r.n, "num"); cell(tr, r.p50 + " ms", "num"); cell(tr, r.p95 + " ms", "num"); lt.appendChild(tr); }
+  if (!S.latency.length) { const tr = document.createElement("tr"); cell(tr, "—"); lt.appendChild(tr); }
+  const rt = $("refusals").tBodies[0]; rt.replaceChildren();
+  for (const [k, n] of S.refusals) { const tr = document.createElement("tr"); cell(tr, k); cell(tr, n, "num"); rt.appendChild(tr); }
+  if (!S.refusals.length) { const tr = document.createElement("tr"); cell(tr, "none 🎉"); rt.appendChild(tr); }
+  events();
+}
+
+function events() {
+  const q = $("q").value.trim().toLowerCase(), onlyNo = $("only-no").checked;
+  const tb = $("events").tBodies[0]; tb.replaceChildren();
+  for (const e of S.events) {
+    const text = `${e.source} ${e.action} ${e.params} ${e.reason} ${e.ok ? "accepted" : "refused"}`.toLowerCase();
+    if ((onlyNo && e.ok) || (q && !text.includes(q))) continue;
+    const tr = document.createElement("tr");
+    cell(tr, fmtT(e.t), "num"); cell(tr, e.source); cell(tr, e.action); cell(tr, e.params);
+    cell(tr, e.ok ? "✓ accepted" : "✗ refused", e.ok ? "ok" : "no"); cell(tr, e.reason); cell(tr, e.ms ?? "", "num");
+    tb.appendChild(tr);
+  }
+}
+
+function tiles() {
+  const st = S.stats, refused = st.commands - st.accepted;
+  const items = [
+    [fmtT(S.duration_s), "session length"],
+    [st.airborne_s ? fmtT(st.airborne_s) : "—", "in the air"],
+    [`${st.commands}`, `commands (${refused} refused)`],
+    [st.max_alt != null ? st.max_alt.toFixed(2) + " m" : "—", "highest"],
+    [st.battery ? `${st.battery[0].toFixed(2)} → ${st.battery[1].toFixed(2)} V` : "—", "battery"],
+  ];
+  $("tiles").replaceChildren(...items.map(([v, k]) => { const d = document.createElement("div"); d.className = "tile";
+    const a = document.createElement("div"); a.className = "v"; a.textContent = v;
+    const b = document.createElement("div"); b.className = "k"; b.textContent = k; d.append(a, b); return d; }));
+}
+
+function render() {
+  S = DATA.sessions[+$("session").value];
+  $("when").textContent = new Date(S.start * 1000).toLocaleString();
+  tiles(); altChart(); laneChart(); tables();
+}
+
+$("title").textContent = DATA.title;
+document.title = DATA.title;
+if (!DATA.sessions.length) { document.querySelector(".wrap").append(Object.assign(document.createElement("p"), { className: "empty", textContent: "The log is empty." })); }
+else {
+  DATA.sessions.forEach((s, i) => { const o = document.createElement("option"); o.value = i;
+    o.textContent = `${new Date(s.start * 1000).toLocaleString()} · ${fmtT(s.duration_s)} · ${s.stats.commands} commands`; $("session").appendChild(o); });
+  $("session").onchange = render; $("q").oninput = events; $("only-no").onchange = events;
+  let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { altChart(); laneChart(); }, 120); });
+  render();
+}
+</script>
+</body>
+</html>

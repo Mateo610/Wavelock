@@ -107,6 +107,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(303, b"", "text/plain", {"Location": "/", "Set-Cookie": c})
         if url.path == "/":
             return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        if url.path == "/logs":
+            return self._send(200, self.server.app.log_report().encode(), "text/html; charset=utf-8")
         if url.path == "/api/state":
             return self._json(200, self.server.app.state())
         if url.path == "/video.mjpg":

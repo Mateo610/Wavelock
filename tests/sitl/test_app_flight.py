@@ -33,10 +33,12 @@ def rig(tmp_path_factory):
     link.connect(timeout=60)
     assert link.wait_for(lambda s: s.rangefinder_m is not None, 60)
     assert link.ensure_origin(60)
-    st = Station(link, log_path=tmp_path_factory.mktemp("logs") / "d.jsonl")
+    log = os.environ.get("WAVELOCK_KEEP_LOG")              # keep the session log (e.g. for the report)
+    st = Station(link, log_path=log or tmp_path_factory.mktemp("logs") / "d.jsonl")
     cam = VirtualCamera(link, [])
     st.behaviors = BehaviorRunner(st, cam)
     app = App(st, perception=None, voice=VoiceService(st))
+    app.start_telemetry_log()
     srv = DashboardServer(app, "127.0.0.1", 0, TOKEN)
     threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"

@@ -100,6 +100,7 @@ def main(argv: list[str] | None = None) -> None:
         except ImportError:
             app.components["mcp"] = "off (uv sync --extra mcp)"
 
+    app.start_telemetry_log()
     token = None if args.no_token else load_token()
     server = DashboardServer(app, args.host, args.http_port, token)
     threading.Thread(target=server.serve_forever, daemon=True, name="wavelock-web").start()
