@@ -5,8 +5,9 @@ model on your machine from your checkout of the plugin instead of copying their 
 
 What changes vs iris_with_gimbal:
   - the 3-axis gimbal is removed (include, joint, gimbal servo channels, joint controllers)
-  - a FIXED forward-facing camera is added at the nose, tilted up ~10° like the real Wyvern Link camera,
+  - a FIXED forward-facing camera is added at the nose, tilted up ~10° like the real FPV camera,
     streaming H.264 over UDP 5600 with ArduPilot's GstCameraPlugin (same port the real video uses)
+  - a downward lidar rangefinder, forwarded to SITL as rng_1 (in Gazebo mode SITL needs it from Gazebo)
 
     python sim/gazebo/make_model.py --ardupilot-gazebo ~/ardupilot_gazebo
 """
@@ -65,6 +66,43 @@ CAMERA_JOINT = """
 </joint>
 """
 
+# Downward rangefinder. In Gazebo (JSON) mode ArduPilot does NOT simulate the rangefinder itself: it
+# expects "rng_1" from the plugin, which reads a Gazebo lidar topic. No lidar = "PreArm: Rangefinder 1:
+# No Data" and every takeoff refused. Mounted under the body, clear of the legs; at rest it reads ~0.10 m,
+# which matches ArduPilot's default RNGFND1_GNDCLR (0.10 m).
+RANGEFINDER_TOPIC = "/wavelock/rangefinder"
+RANGEFINDER_LINK = """
+<link name="rangefinder_link">
+  <pose>0 0 -0.09 0 1.5708 0</pose>
+  <inertial><mass>0.005</mass>
+    <inertia><ixx>1e-7</ixx><iyy>1e-7</iyy><izz>1e-7</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+  </inertial>
+  <sensor name="rangefinder" type="gpu_lidar">
+    <topic>{topic}</topic>
+    <update_rate>30</update_rate>
+    <always_on>1</always_on>
+    <visualize>false</visualize>
+    <lidar>
+      <scan>
+        <horizontal><samples>1</samples><resolution>1</resolution><min_angle>0</min_angle><max_angle>0</max_angle></horizontal>
+        <vertical><samples>1</samples><resolution>1</resolution><min_angle>0</min_angle><max_angle>0</max_angle></vertical>
+      </scan>
+      <range><min>0.02</min><max>8.0</max><resolution>0.01</resolution></range>
+    </lidar>
+  </sensor>
+</link>
+"""
+
+RANGEFINDER_JOINT = """
+<joint name="rangefinder_joint" type="fixed">
+  <parent>iris_with_standoffs::base_link</parent>
+  <child>rangefinder_link</child>
+</joint>
+"""
+
+# Tells the ArduPilotPlugin to forward that lidar to SITL as rng_1 (RNGFND1_TYPE 100).
+PLUGIN_RANGE = """<sensor><type>range</type><index>1</index><topic>{topic}</topic></sensor>"""
+
 MODEL_CONFIG = """<?xml version="1.0"?>
 <model>
   <name>wavelock_iris</name>
@@ -95,6 +133,7 @@ def build(src_sdf: Path, udp_host: str = "127.0.0.1", use_cuda: bool = False) ->
             for c in list(p.findall("control")):
                 if "gimbal" in (c.findtext("jointName") or ""):
                     p.remove(c)
+            p.append(ET.fromstring(PLUGIN_RANGE.format(topic=RANGEFINDER_TOPIC)))
 
     cam = CAMERA
     link = ET.fromstring(CAMERA_LINK.format(
@@ -103,6 +142,8 @@ def build(src_sdf: Path, udp_host: str = "127.0.0.1", use_cuda: bool = False) ->
         host=udp_host, cuda=str(use_cuda).lower()))
     model.insert(1, link)
     model.insert(2, ET.fromstring(CAMERA_JOINT))
+    model.insert(3, ET.fromstring(RANGEFINDER_LINK.format(topic=RANGEFINDER_TOPIC)))
+    model.insert(4, ET.fromstring(RANGEFINDER_JOINT))
     return tree
 
 

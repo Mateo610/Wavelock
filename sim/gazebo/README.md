@@ -84,6 +84,7 @@ Then, on the Mac: `pip install -e ".[vision]" && python -m ground.video.view`.
 | People don't show up | Their meshes download from Gazebo Fuel on the first run, which needs internet. Watch the terminal. |
 | 3D window is very slow in NoMachine | Pablo has no monitor plugged in, so it renders in software. An HDMI dummy plug (about $8) gives the 3090 a real display. |
 | `camera topic ... never appeared` | Run `gz topic -l \| grep camera` and compare the topic name with `CAM_TOPIC` in the run script. |
+| `PreArm: Rangefinder 1: No Data` / takeoff refused "no rangefinder data" | Old model without the downward lidar. `git pull && python3 sim/gazebo/make_model.py`, restart. The run script should print `rangefinder lidar publishing`. |
 | Arming refused | The same pre-arm rules apply as in plain SITL. Wait for `prearm ok` (about 20 s after boot). Takeoff climbs in ALT_HOLD first. See [docs/decisions/0001](../../docs/decisions/0001-flow-only-takeoff.md). |
 
 ## Git: pull before you push

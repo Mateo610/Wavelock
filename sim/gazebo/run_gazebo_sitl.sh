@@ -50,6 +50,12 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 gz topic -l 2>/dev/null | grep -qx "$CAM_TOPIC" || echo "WARN: camera topic $CAM_TOPIC never appeared"
+# SITL gets its rangefinder from this Gazebo lidar (no topic = "PreArm: Rangefinder 1: No Data")
+if gz topic -l 2>/dev/null | grep -qx "/wavelock/rangefinder"; then
+  echo "rangefinder lidar publishing -> SITL rng_1"
+else
+  echo "WARN: /wavelock/rangefinder missing. Regenerate the model: python3 $HERE/make_model.py"
+fi
 
 echo "running. Ctrl+C to stop."
 wait -n "${PIDS[@]}"

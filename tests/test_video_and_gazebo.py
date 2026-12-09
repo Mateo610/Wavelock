@@ -63,3 +63,9 @@ def test_make_model_removes_gimbal_and_adds_camera():
     assert cam.find("sensor").get("type") == "camera"
     assert cam.findtext(".//udp_host") == "100.64.0.2"
     assert cam.findtext(".//udp_port") == "5600"
+    # SITL in Gazebo (JSON) mode only gets a rangefinder if the plugin forwards a lidar as rng_1
+    rf = model.find("link[@name='rangefinder_link']/sensor")
+    assert rf.get("type") == "gpu_lidar"
+    topic = rf.findtext("topic")
+    fwd = ap.find("sensor")
+    assert fwd.findtext("type") == "range" and fwd.findtext("index") == "1" and fwd.findtext("topic") == topic
