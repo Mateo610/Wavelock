@@ -3,6 +3,7 @@
 import math
 import time
 
+import numpy as np
 import pytest
 
 from ground.arbiter import Command, VehicleState
@@ -181,8 +182,8 @@ def test_lost_person_brakes_then_holds(rig):
     assert wait_for(lambda: st.behaviors.status.state == "following")
     cam.dets = []
     assert wait_for(lambda: st.behaviors.status.state == "lost")
+    assert wait_for(lambda: not st.behaviors.active)
     assert link.called("hold")
-    assert not st.behaviors.active
 
 
 def test_nobody_in_view_gives_up(rig):
@@ -323,4 +324,232 @@ def test_follow_named_person_not_in_view_says_who(rig):
     cam.dets = [Detection(x=0.4, y=0.1, w=0.2, h=0.85, score=0.9)]
     st.submit(Command(source="voice", action="follow", target="sam"))
     assert wait_for(lambda: st.behaviors.status.state == "lost")
-    assert st.behaviors.status.detail == "sam not in view"
+    assert st.behaviors.status.detail.startswith("sam not in view")
+
+
+# ------------------------------------------------------------------ appearance re-ID
+from ground.follow.appearance import signature, signature_from_colours, similarity  # noqa: E402
+
+RED, BLUE, JEANS, BLACK = (40, 40, 200), (200, 80, 30), (120, 70, 40), (30, 30, 30)
+
+
+def dressed(x, colour=RED, pants=JEANS, name=None, maybe=None, seed=None, w=0.1):
+    rng = np.random.default_rng(seed)
+    return Detection(x=x, y=0.2, w=w, h=0.7, score=0.9, name=name, maybe=maybe,
+                     feature=signature_from_colours(colour, pants, rng))
+
+
+def test_signature_from_real_frames_tells_clothes_apart():
+    rng = np.random.default_rng(0)
+
+    def frame_with(shirt, pants, x, w, y=0.1, h=0.8):
+        f = np.clip(rng.normal(90, 25, (720, 1280, 3)), 0, 255).astype(np.uint8)     # busy background
+        x0, x1 = int(x * 1280), int((x + w) * 1280)
+        ys = int((y + 0.12 * h) * 720), int((y + 0.52 * h) * 720), int((y + 0.95 * h) * 720)
+        for (a, b), c in (((ys[0], ys[1]), shirt), ((ys[1], ys[2]), pants)):
+            f[a:b, x0:x1] = np.clip(np.asarray(c) + rng.normal(0, 12, (b - a, x1 - x0, 3)), 0, 255)
+        return f, Detection(x=x, y=y, w=w, h=h, score=0.9)
+
+    a = signature(*frame_with(RED, JEANS, 0.2, 0.15))
+    a2 = signature(*frame_with(RED, JEANS, 0.6, 0.08, y=0.3, h=0.5))      # same clothes, further away
+    b = signature(*frame_with(BLUE, BLACK, 0.4, 0.12))
+    assert similarity(a, a2) > 0.85 and similarity(a, b) < 0.2
+
+
+def test_crossing_people_do_not_swap_ids():
+    tr = Tracker()
+    t = 0.0
+    a_id = b_id = None
+    for k in range(21):                       # red walks right, blue walks left, they pass at x≈0.45
+        t += 0.1
+        xa, xb = 0.25 + 0.02 * k, 0.65 - 0.02 * k
+        da, db = dressed(xa, RED, seed=k), dressed(xb, BLUE, seed=100 + k)
+        tracks = tr.update([da, db], t)
+        a = next(tk for tk in tracks if tk.det is da)
+        b = next(tk for tk in tracks if tk.det is db)
+        a_id, b_id = a_id or a.id, b_id or b.id
+        assert (a.id, b.id) == (a_id, b_id), f"swapped at step {k}"
+
+
+def test_without_clothes_info_crossing_can_swap():
+    """Why appearance matters: the same crossing with boxes only."""
+    tr = Tracker()
+    swapped = False
+    ids = None
+    for k in range(21):
+        xa, xb = 0.25 + 0.02 * k, 0.65 - 0.02 * k
+        da = Detection(x=xa, y=0.2, w=0.1, h=0.7, score=0.9)
+        db = Detection(x=xb, y=0.2, w=0.1, h=0.7, score=0.9)
+        tracks = tr.update([da, db], 0.1 * k)
+        cur = (next(tk.id for tk in tracks if tk.det is da), next(tk.id for tk in tracks if tk.det is db))
+        ids = ids or cur
+        swapped |= cur != ids
+    assert swapped
+
+
+def test_person_back_from_behind_the_couch_gets_their_id_and_name_back():
+    tr = Tracker(max_age_s=0.5)
+    for k in range(4):
+        (a,) = tr.update([dressed(0.3, RED, name="andy", seed=k)], 0.1 * k)
+    assert a.name == "andy"
+    for k in range(4, 34):                    # 3 s gone
+        tr.update([], 0.1 * k)
+    tracks = tr.update([dressed(0.6, RED, seed=99)], 3.5)       # reappears elsewhere, no face
+    assert tracks[0].id == a.id and tracks[0].name == "andy" and tracks[0].reidentified == 1
+
+
+def test_a_different_person_appearing_is_not_mistaken_for_the_lost_one():
+    tr = Tracker(max_age_s=0.5)
+    for k in range(4):
+        (a,) = tr.update([dressed(0.3, RED, name="andy", seed=k)], 0.1 * k)
+    tr.update([], 1.5)
+    (b,) = tr.update([dressed(0.6, BLUE, seed=5)], 2.0)
+    assert b.id != a.id and b.name is None
+
+
+def test_two_lookalikes_lost_means_no_guess():
+    tr = Tracker(max_age_s=0.5)
+    tr.update([dressed(0.2, RED, seed=1), dressed(0.6, RED, seed=2)], 0.0)
+    tr.update([dressed(0.2, RED, seed=3), dressed(0.6, RED, seed=4)], 0.1)
+    tr.update([], 1.0)
+    (c,) = tr.update([dressed(0.4, RED, seed=5)], 1.2)
+    assert c.reidentified == 0                # both left wearing red: can't tell which came back
+
+
+def test_pilot_confirm_and_reject_override_face_votes():
+    tr = Tracker()
+    for k in range(3):
+        (a,) = tr.update([dressed(0.3, RED, maybe=("andy", 0.4), seed=k)], 0.1 * k)
+    assert a.name is None and a.maybe == "andy"
+    tr.reject(a.id, "andy")
+    assert a.maybe is None
+    tr.confirm(a.id, "andy")
+    assert a.name == "andy"
+
+
+# ------------------------------------------------------------------ runner: reacquire, ask, land
+class Feed:
+    """Perception with a frame, for runner tests."""
+    def __init__(self):
+        self.dets = []
+        self.frame = np.zeros((90, 160, 3), np.uint8)
+
+    def __call__(self):
+        return Perception(t=time.monotonic(), detections=[Detection(**{**d.__dict__}) for d in self.dets],
+                          frame=self.frame)
+
+
+@pytest.fixture
+def rig2(tmp_path):
+    link = FakeLink()
+    st = Station(link, log_path=tmp_path / "d.jsonl")
+    st.takeoff_xy = (0.0, 0.0)
+    feed = Feed()
+    st.behaviors = BehaviorRunner(st, feed, hz=50, lost_timeout_s=1.0, acquire_timeout_s=0.5,
+                                  ask_timeout_s=1.0, land_after_lost_s=0.4)
+    return st, link, feed
+
+
+def test_follow_survives_a_short_occlusion(rig2):
+    st, link, feed = rig2
+    feed.dets = [dressed(0.45, RED, seed=1, w=0.12)]
+    st.submit(Command(source="voice", action="follow"))
+    assert wait_for(lambda: st.behaviors.status.state == "following")
+    tid = st.behaviors.status.track_id
+    feed.dets = []
+    assert wait_for(lambda: st.behaviors.status.state == "reacquiring")
+    time.sleep(0.4)
+    feed.dets = [dressed(0.5, RED, seed=2, w=0.12)]
+    assert wait_for(lambda: st.behaviors.status.state == "following")
+    assert st.behaviors.status.track_id == tid
+    st.behaviors.stop("test")
+
+
+def test_lost_then_lands_if_nobody_takes_over(rig2):
+    st, link, feed = rig2
+    feed.dets = [dressed(0.45, RED, seed=1, w=0.12)]
+    st.submit(Command(source="voice", action="follow"))
+    assert wait_for(lambda: st.behaviors.status.state == "following")
+    feed.dets = []
+    assert wait_for(lambda: st.behaviors.status.state == "lost")
+    assert "landing in" in st.behaviors.status.detail
+    assert wait_for(lambda: link.called("land"), 2.0)
+
+
+def test_lost_does_not_land_if_the_pilot_acted(rig2):
+    st, link, feed = rig2
+    feed.dets = [dressed(0.45, RED, seed=1, w=0.12)]
+    st.submit(Command(source="voice", action="follow"))
+    assert wait_for(lambda: st.behaviors.status.state == "following")
+    feed.dets = []
+    assert wait_for(lambda: st.behaviors.status.state == "lost")
+    st.takeoff_xy = (0.0, 0.0)
+    time.sleep(0.05)
+    st.submit(Command(source="voice", action="yaw", yaw_deg=30))
+    time.sleep(0.8)
+    assert not link.called("land")
+
+
+def test_maybe_andy_asks_and_yes_goes_to_him(rig2):
+    st, link, feed = rig2
+    feed.dets = [dressed(0.5, RED, maybe=("andy", 0.41), seed=1)]
+    st.submit(Command(source="voice", action="goto_person", target="andy"))
+    assert wait_for(lambda: st.behaviors.status.question is not None)
+    q = st.behaviors.status.question
+    assert q["name"] == "andy" and q["score"] == 0.41 and st.behaviors.status.state == "asking"
+    assert st.behaviors.question_crop is not None
+    n = len(link.called("velocity_body"))
+    time.sleep(0.2)
+    assert all(c[1][0] == 0 and c[1][3] == 0 for c in link.called("velocity_body")[n:])   # holds still
+    assert st.behaviors.answer(True)
+    assert wait_for(lambda: st.behaviors.status.state == "following")
+    assert st.behaviors.status.track_id == q["track_id"] and st.behaviors.status.question is None
+    st.behaviors.stop("test")
+
+
+def test_maybe_andy_no_answer_means_dont_approach(rig2):
+    st, link, feed = rig2
+    feed.dets = [dressed(0.5, RED, maybe=("andy", 0.38), seed=1)]
+    st.submit(Command(source="voice", action="goto_person", target="andy"))
+    assert wait_for(lambda: st.behaviors.status.question is not None)
+    assert wait_for(lambda: st.behaviors.status.question is None, 2.5)       # timed out
+    assert st.behaviors.status.state in ("searching", "lost")
+    assert not any(c[1][0] > 0 for c in link.called("velocity_body"))       # never drove toward him
+    st.behaviors.stop("test")
+
+
+def test_maybe_andy_no_keeps_searching(rig2):
+    st, link, feed = rig2
+    feed.dets = [dressed(0.5, RED, maybe=("andy", 0.38), seed=1)]
+    st.submit(Command(source="voice", action="goto_person", target="andy"))
+    assert wait_for(lambda: st.behaviors.status.question is not None)
+    st.behaviors.answer(False)
+    assert wait_for(lambda: st.behaviors.status.state == "searching")
+    assert st.behaviors.status.question is None
+    st.behaviors.stop("test")
+
+
+def test_goto_flies_up_to_an_unknown_person_to_read_their_face(rig2):
+    st, link, feed = rig2
+    far = dressed(0.47, RED, seed=1, w=0.05)
+    far.h, far.y = 0.35, 0.35                                   # small: too far for a face
+    feed.dets = [far]
+    st.submit(Command(source="voice", action="goto_person", target="andy"))
+    assert wait_for(lambda: st.behaviors.status.state == "checking")
+    assert wait_for(lambda: any(c[1][0] > 0.1 for c in link.called("velocity_body")))   # drives toward them
+    close = dressed(0.45, RED, seed=2, w=0.12, name="andy")                              # close: face reads
+    feed.dets = [close]
+    assert wait_for(lambda: st.behaviors.status.state == "following")
+    assert any("checking track" in e for e in st.behaviors.events)
+    st.behaviors.stop("test")
+
+
+def test_goto_moves_on_when_the_checked_person_is_someone_else(rig2):
+    st, link, feed = rig2
+    feed.dets = [dressed(0.45, BLUE, seed=1, w=0.12)]
+    st.submit(Command(source="voice", action="goto_person", target="andy"))
+    assert wait_for(lambda: st.behaviors.status.state == "checking")
+    feed.dets = [dressed(0.45, BLUE, seed=2, w=0.12, name="sam")]
+    assert wait_for(lambda: st.behaviors.status.state == "searching")
+    assert any("that's sam" in e for e in st.behaviors.events)
+    st.behaviors.stop("test")

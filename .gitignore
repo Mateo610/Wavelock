@@ -29,3 +29,5 @@ face_photos/
 .vscode/
 .idea/
 sim/gazebo/models/wavelock_iris/
+sim/gazebo/models/wavelock_people/
+sim/gazebo/worlds/scenario_*.sdf

@@ -370,3 +370,43 @@ def test_many_threads_submitting_at_once_stay_consistent(tmp_path):
         t.join()
     assert len(out) == 120 and all(d.accepted for d in out)
     assert len((tmp_path / "d.jsonl").read_text().splitlines()) == 120
+
+
+# ------------------------------------------------------------------ "Is this Andy?"
+def _maybe_andy(cam):
+    cam.dets = [Detection(x=0.45, y=0.2, w=0.1, h=0.7, score=0.9, maybe=("andy", 0.41))]
+
+
+def test_question_card_image_and_yes_from_the_dashboard(rig):
+    app, link, base, _, cam = rig
+    _maybe_andy(cam)
+    assert req(base, "/api/command", {"action": "goto_person", "target": "andy"})[1]["accepted"]
+    assert until(lambda: req(base, "/api/state")[1]["behavior"]["question"] is not None)
+    q = req(base, "/api/state")[1]["behavior"]["question"]
+    assert q["name"] == "andy" and q["score"] == 0.41
+    r = urllib.request.Request(base + "/question.jpg", headers={"X-Wavelock-Token": TOKEN})
+    with urllib.request.urlopen(r, timeout=5) as resp:
+        assert resp.headers["Content-Type"] == "image/jpeg" and resp.read(2) == b"\xff\xd8"
+    assert req(base, "/api/answer", {"yes": "maybe"})[0] == 400
+    d = req(base, "/api/answer", {"yes": True, "track_id": q["track_id"]})[1]
+    assert d["accepted"]
+    assert until(lambda: req(base, "/api/state")[1]["behavior"]["state"] == "following")
+    assert req(base, "/api/answer", {"yes": True})[1]["accepted"] is False        # nothing open now
+    app.station.behaviors.stop("test")
+
+
+def test_spoken_no_answers_the_question(rig):
+    app, link, base, _, cam = rig
+    _maybe_andy(cam)
+    req(base, "/api/command", {"action": "goto_person", "target": "andy"})
+    assert until(lambda: app.station.behaviors.status.question is not None)
+    r = req(base, "/api/say", {"text": "No."})[1]
+    assert r["results"][0]["action"] == "answer" and "keep looking" in r["reply"]
+    assert until(lambda: app.station.behaviors.status.question is None)
+    assert app.station.behaviors.status.state in ("searching", "lost")
+    app.station.behaviors.stop("test")
+
+
+def test_question_jpg_404_when_nothing_is_asked(rig):
+    _, _, base, *_ = rig
+    assert req(base, "/question.jpg")[0] == 404

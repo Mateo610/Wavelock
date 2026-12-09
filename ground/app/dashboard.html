@@ -64,6 +64,11 @@
            font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 92vw; }
   #toast.show { opacity: 1; }
   .hint { color: var(--dim); font-size: 12px; }
+  .question { display: flex; gap: 14px; margin-top: 10px; padding: 12px; border: 1px solid var(--warn);
+              border-radius: 10px; background: #2a2414; align-items: flex-start; }
+  .question[hidden] { display: none; }
+  .question img { height: 160px; border-radius: 6px; background: #000; }
+  .q-text { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
 </style>
 </head>
 <body>
@@ -88,6 +93,18 @@
       </div>
       <div class="video"><img id="video" alt="video" src="/video.mjpg"></div>
       <div class="status-line" id="behavior">—</div>
+      <div id="question" class="question" hidden>
+        <img id="q-img" alt="who the drone is asking about">
+        <div>
+          <div class="q-text" id="q-text"></div>
+          <div class="hint">The face looks a bit like them, but not enough to be sure. The drone is holding still.
+            You can also say "yes" or "no".</div>
+          <div class="row" style="margin-top:10px">
+            <button class="go" id="q-yes">Yes, that's them</button>
+            <button class="danger" id="q-no">No</button>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section>
@@ -208,6 +225,13 @@ function paintTakeoff() {
   else { b.textContent = "Take off"; b.classList.remove("danger"); confirmUntil = 0; }
 }
 setInterval(paintTakeoff, 250);
+
+$("q-yes").onclick = () => answer(true);
+$("q-no").onclick = () => answer(false);
+function answer(yes) {
+  const q = state && state.behavior && state.behavior.question;
+  if (q) post("/api/answer", { yes, track_id: q.track_id });
+}
 
 $("follow").onclick = () => cmd(state && state.behavior && state.behavior.active ? "stop_follow" : "follow");
 $("goto").onclick = () => {
@@ -357,6 +381,16 @@ function render(s) {
       + (b.distance_m != null ? ` ${b.distance_m} m` : "") + (b.detail && b.state !== "following" ? ` — ${b.detail}` : "");
   }
   $("behavior").textContent = line;
+  const q = b && b.question, qbox = $("question");
+  qbox.hidden = !q;
+  if (q) {
+    const key = `${q.track_id}-${q.name}`;
+    $("q-text").textContent = `Is this ${q.name[0].toUpperCase() + q.name.slice(1)}? (face match ${q.score})`;
+    if (qbox.dataset.key !== key || Date.now() - (qbox.dataset.t || 0) > 1000) {
+      qbox.dataset.key = key; qbox.dataset.t = Date.now();
+      $("q-img").src = "/question.jpg?t=" + Date.now();
+    }
+  }
   $("follow").textContent = b && b.active ? "Stop following" : "Follow me";
   $("follow").disabled = !b; $("goto").disabled = !b;
 

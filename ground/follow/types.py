@@ -15,6 +15,8 @@ class Detection:
     h: float
     score: float
     name: str | None = None          # identity, when something can tell (sim ground truth, face matcher)
+    maybe: tuple[str, float] | None = None   # face looks like (name, score) but not sure enough to say
+    feature: object = None           # clothing colour signature (ground.follow.appearance), or None
 
     @property
     def cx(self) -> float:
@@ -37,13 +39,32 @@ class Track:
     last_t: float
     hits: int = 1
     names: dict[str, int] = field(default_factory=dict)     # votes: identity can flicker frame to frame
+    maybes: dict[str, int] = field(default_factory=dict)    # votes for "looks like X, not sure"
+    feature: object = None                                  # running clothing signature
+    confirmed: str | None = None                            # the pilot said "yes, that's Andy"
+    rejected: set[str] = field(default_factory=set)         # the pilot said "no, that's not Andy"
+    reidentified: int = 0                                   # times it came back after being lost
 
     @property
     def name(self) -> str | None:
-        if not self.names:
+        if self.confirmed:
+            return self.confirmed
+        votes = {n: c for n, c in self.names.items() if n not in self.rejected}
+        if not votes:
             return None
-        best = max(self.names, key=self.names.get)
-        return best if self.names[best] >= 2 else None
+        best = max(votes, key=votes.get)
+        return best if votes[best] >= 2 else None
+
+    @property
+    def maybe(self) -> str | None:
+        """A name the face suggests (2+ unsure sightings) that nobody has confirmed or rejected yet."""
+        if self.name:
+            return None
+        votes = {n: c for n, c in self.maybes.items() if n not in self.rejected}
+        if not votes:
+            return None
+        best = max(votes, key=votes.get)
+        return best if votes[best] >= 2 else None
 
 
 @dataclass

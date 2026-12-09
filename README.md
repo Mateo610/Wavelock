@@ -127,7 +127,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
 2. Install the ground stack and run the unit tests:
    ```bash
    uv sync --extra dev        # or: pip install -e ".[dev]"
-   uv run pytest              # 310 unit tests (arbiter, station, app + dashboard, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
+   uv run pytest              # 338 unit tests (arbiter, station, app + dashboard, gestures, voice, MCP, gamepad, follow, faces, video, link, params)
    ```
 3. Start the indoor (no-GPS, optical-flow) simulator and fly the demo:
    ```bash
@@ -164,7 +164,7 @@ Print settings, print order and the assembly hardware list: [`cad/README.md`](ca
    ```bash
    uv run python -m ground.faces enroll andy photos/andy*.jpg --consent && uv run python -m ground.faces webcam
    ```
-4. Run the 19 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, 7 gamepad flights incl. kill and "Pablo dies mid-stick", 3 closed-loop follow flights on a virtual camera, and 2 flights through the dashboard API incl. land cancelling a takeoff):
+4. Run the 22 end-to-end SITL flights (takeoff, box moves, refusals, follow clamping, laptop-loss failsafe, gesture flight, voice→MCP flight, 7 gamepad flights incl. kill and "Pablo dies mid-stick", 6 closed-loop follow flights on a virtual camera incl. someone walking between, a bookshelf and flying up to read faces, and 2 flights through the dashboard API incl. land cancelling a takeoff):
    ```bash
    WAVELOCK_SITL=tcp:127.0.0.1:5760 uv run pytest -m sitl -s
    ```
@@ -201,6 +201,9 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 | "Go to Andy" with someone else in view | searched, skipped the wrong person, arrived **2.16 m** away, facing him |
 | Pablo dies while the stick is held full forward | ArduPilot lands by itself after **~1.1 m** of drift |
 | Lost target | braked to **0.02 m/s** and held |
+| Someone walks between the drone and Andy | stayed on Andy (clothes keep the track from swapping) |
+| Andy hides behind a bookshelf for ~4 s | re-identified by his clothes, same track, didn't switch to Sam |
+| "Go to Andy", faces readable only within 2.3 m | flew up to Sam → "that's Sam" → found Andy → arrived **2.10 m** away |
 | Land pressed during the takeoff climb | takeoff cancelled: ALT_HOLD → LAND → disarmed, never GUIDED |
 
 ---
@@ -211,6 +214,7 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 - **Pilot override always wins:** the PS controller's L1+R1 kill, plus hold, land and manual sticks, outrank every gesture, voice, LLM and follow command. If Pablo or the link dies, ArduPilot itself lands within 3 s (no RC receiver, so this is the failsafe that matters, and it's SITL-tested at full stick).
 - **Indoor limits:** ≤ 0.5 m/s, ≤ 2 m altitude, safety box around the takeoff point, ≥ 1.5 m from people, ducted props.
 - **Every failsafe lands** (link loss, ground-station loss, low battery, bad position estimate). No return-to-launch indoors.
+- **Unsure? Ask, don't approach:** a face that only *might* be the person makes the drone hold and ask the pilot; no answer = no. Clothing signatures used for re-ID live in memory for the session only.
 - **Face data stays local:** photos are read once and never stored; only embeddings are kept (`~/.local/share/wavelock/faces`, outside the repo), and `python -m ground.faces delete <name>` forgets a person. `enroll` refuses to run without `--consent`; everyone in published video has consented.
 - Flown under FAA recreational rules (TRUST certificate; < 250 g).
 
@@ -230,6 +234,7 @@ Test protocols: [`docs/BUILD_GUIDE.md` §12](docs/BUILD_GUIDE.md#12-phase-k--tes
 - [x] Single ground process + laptop dashboard (video, controls, voice, decision log), flown in SITL
 - [ ] Assembly, bring-up, first hover, vibration tuning
 - [ ] Gesture + voice on hardware
+- [x] Re-ID by clothes, crossings, occlusion, "Is this Andy?", fly up to read faces, land after lost (SITL)
 - [ ] Follow me / "go to Andy" on hardware
 - [ ] Metrics, demo video, write-up
 - [ ] Drone #2: outdoor long-range FPV

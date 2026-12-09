@@ -69,10 +69,22 @@ def truth(link, ne):
     return math.hypot(dn, de), (bearing + 540) % 360 - 180
 
 
-def attach(st, link, people):
-    cam = VirtualCamera(link, people)
+def attach(st, link, people, **cam_kw):
+    cam = VirtualCamera(link, people, **cam_kw)
     st.behaviors = BehaviorRunner(st, cam)
     return cam
+
+
+RED, BLUE, GREEN = (40, 40, 200), (200, 80, 30), (60, 160, 60)
+
+
+def watch(st, seconds, every=0.1):
+    """Record (state, locked track id) over time."""
+    out, end = [], time.monotonic() + seconds
+    while time.monotonic() < end:
+        out.append((st.behaviors.status.state, st.behaviors.status.track_id))
+        time.sleep(every)
+    return out
 
 
 def test_follow_a_person_walking_sideways(rig):
@@ -116,7 +128,7 @@ def test_person_disappears_drone_brakes_and_holds(rig):
     cam = attach(st, link, [VirtualPerson("andy", lambda t: spot if t < 4 else gone)])
     st.submit(Command(source="voice", action="follow"))
     assert link.wait_for(lambda s: st.behaviors.status.state == "following", 5)
-    assert link.wait_for(lambda s: st.behaviors.status.state == "lost", 8), st.behaviors.status
+    assert link.wait_for(lambda s: st.behaviors.status.state == "lost", 12), st.behaviors.status
     time.sleep(1.5)
     p0 = link.snapshot()
     time.sleep(1.0)
@@ -139,4 +151,93 @@ def test_goto_andy_searches_past_sam_and_arrives(rig):
           f"true distance {d:.2f} m, bearing {brg:.1f} deg; events {st.behaviors.events[-4:]}")
     assert st.behaviors.status.state == "arrived"
     assert 1.6 < d < 2.4 and abs(brg) < 12
+    land(st, link)
+
+
+def test_someone_walks_between_us_and_we_keep_following_the_right_person(rig):
+    """Sam (blue) walks across between the drone and Andy (red), hiding him for a moment."""
+    st, link = rig
+    takeoff(st, link)
+    at = frame(link)
+    andy = at(2.6, 0.0)
+    s0, s1 = at(1.3, -2.6), at(1.3, 2.6)
+
+    def sam_path(t):                                     # waits 5 s off to the side, crosses in 6 s
+        k = min(1.0, max(0.0, (t - 5) / 6))
+        return (s0[0] + k * (s1[0] - s0[0]), s0[1] + k * (s1[1] - s0[1]))
+
+    cam = attach(st, link, [VirtualPerson("andy", lambda t: andy, shirt=RED),
+                            VirtualPerson("sam", sam_path, shirt=BLUE)], face_range_m=0.0)
+    assert st.submit(Command(source="voice", action="follow")).accepted
+    assert link.wait_for(lambda s: st.behaviors.status.state == "following", 5)
+    time.sleep(3)
+    locked = st.behaviors.status.track_id
+    states = watch(st, 11)                               # the crossing and after
+    d, brg = truth(link, cam.positions()["andy"])
+    hidden = sum(state == "reacquiring" for state, _ in states) / 10
+    print(f"\ncrossing: still on track {st.behaviors.status.track_id} (was {locked}); "
+          f"hidden ~{hidden:.1f} s; Andy at {d:.2f} m, bearing {brg:.1f} deg")
+    assert st.behaviors.status.state == "following" and st.behaviors.status.track_id == locked
+    assert {tid for _, tid in states if tid is not None} == {locked}, "switched to someone else"
+    assert 1.5 < d < 2.6 and abs(brg) < 12
+    st.submit(Command(source="voice", action="stop_follow"))
+    land(st, link)
+
+
+def test_person_goes_behind_the_bookshelf_and_comes_back(rig):
+    st, link = rig
+    takeoff(st, link)
+    at = frame(link)
+    shelf = (at(3.0, 0.1), at(3.0, 1.5))                  # a tall bookshelf, side-on to us
+    a, b, c = at(2.6, -0.3), at(3.7, 0.8), at(3.0, 2.1)   # stand, behind the shelf, out the other side
+    sam = at(2.2, -1.9)                                    # someone else in view the whole time
+
+    def andy(t):
+        def lerp(p, q, k):
+            return (p[0] + k * (q[0] - p[0]), p[1] + k * (q[1] - p[1]))
+        if t < 5:
+            return a
+        if t < 7:
+            return lerp(a, b, (t - 5) / 2)
+        if t < 8.5:
+            return b
+        return lerp(b, c, min(1.0, (t - 8.5) / 2))
+
+    cam = attach(st, link, [VirtualPerson("andy", andy, shirt=RED),
+                            VirtualPerson("sam", lambda t: sam, shirt=BLUE)],
+                 face_range_m=0.0, occluders=[shelf])
+    assert st.submit(Command(source="voice", action="follow")).accepted
+    assert link.wait_for(lambda s: st.behaviors.status.state == "following", 5)
+    locked = st.behaviors.status.track_id
+    states = watch(st, 14)
+    d, brg = truth(link, cam.positions()["andy"])
+    tr = st.behaviors.tracker.tracks.get(locked)
+    hidden = sum(state == "reacquiring" for state, _ in states) / 10
+    print(f"\nbookshelf: hidden ~{hidden:.1f} s, re-identified {tr.reidentified if tr else '?'}x; "
+          f"Andy at {d:.2f} m, bearing {brg:.1f} deg; events {st.behaviors.events[-3:]}")
+    assert hidden > 1.0, "the shelf never hid him (scenario broken)"
+    assert "lost" not in {state for state, _ in states}
+    assert {tid for _, tid in states if tid is not None} == {locked}, "locked onto Sam while Andy was hidden"
+    assert st.behaviors.status.state == "following" and abs(brg) < 15
+    st.submit(Command(source="voice", action="stop_follow"))
+    land(st, link)
+
+
+def test_goto_andy_flies_up_to_people_to_read_faces(rig):
+    """Faces only read within 2.3 m (like the real camera): Sam is first, Andy is off to the right."""
+    st, link = rig
+    takeoff(st, link)
+    at = frame(link)
+    sam, andy = at(3.3, -0.4), at(1.2, 3.4)
+    cam = attach(st, link, [VirtualPerson("sam", lambda t: sam, shirt=BLUE),
+                            VirtualPerson("andy", lambda t: andy, shirt=RED)], face_range_m=2.3)
+    assert st.submit(Command(source="voice", action="goto_person", target="andy")).accepted
+    assert link.wait_for(lambda s: st.behaviors.status.state in ("arrived", "lost"), 70), st.behaviors.status
+    d, brg = truth(link, cam.positions()["andy"])
+    ev = st.behaviors.events
+    print(f"\ngoto with face range: {st.behaviors.status.state}; Andy at {d:.2f} m, bearing {brg:.1f} deg")
+    print("  " + "\n  ".join(ev[-8:]))
+    assert st.behaviors.status.state == "arrived"
+    assert any("that's sam" in e for e in ev), "never checked Sam"
+    assert 1.6 < d < 2.5 and abs(brg) < 12
     land(st, link)

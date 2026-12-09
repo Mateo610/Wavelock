@@ -44,6 +44,7 @@ class Station:
         self._takeoff_cancel: threading.Event | None = None    # set = abandon the takeoff in progress
         self._stop_gen = 0                                     # bumps whenever behaviours are stopped
         self.recent: deque[dict] = deque(maxlen=50)            # last decisions/events, for the dashboard
+        self.last_command_t = 0.0                              # last accepted command from a person
 
     @property
     def taking_off(self) -> bool:
@@ -64,6 +65,8 @@ class Station:
             state = self.link.snapshot()
             state.takeoff_xy = self.takeoff_xy
             decision = self.arbiter.evaluate(cmd, state)
+            if decision.accepted and cmd.source != "follow":
+                self.last_command_t = time.monotonic()
             t_sent = None
             if decision.accepted and decision.sent:
                 after = self._execute(decision.sent, state, cmd.source)

@@ -23,7 +23,7 @@ else
 fi
 
 say "2/5 Build deps for the ArduPilot Gazebo plugin"
-sudo apt-get install -y git cmake build-essential libgz-sim8-dev rapidjson-dev libopencv-dev \
+sudo apt-get install -y git cmake build-essential libgz-sim8-dev rapidjson-dev libopencv-dev python3-opencv \
   libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-bad \
   gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-gl gstreamer1.0-tools
 
@@ -47,6 +47,7 @@ cmake --build "$APG/build" -j"$(nproc)"
 
 say "5/5 Generate the wavelock_iris model + shell env"
 python3 "$HERE/make_model.py" --ardupilot-gazebo "$APG" ${WAVELOCK_CUDA:+--cuda}
+python3 "$HERE/make_people.py" || echo "(scenario worlds skipped: run python3 $HERE/make_people.py later)"
 ENV_LINE="source $HERE/env.sh"
 grep -qxF "$ENV_LINE" "$HOME/.bashrc" || echo "$ENV_LINE" >> "$HOME/.bashrc"
 

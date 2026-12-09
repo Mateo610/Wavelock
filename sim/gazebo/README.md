@@ -75,6 +75,10 @@ Then, on the Mac: `pip install -e ".[vision]" && python -m ground.video.view`.
 
 **Physics vs sensors.** Gazebo handles the physics, and ArduPilot's SITL sensors still provide optical flow and the rangefinder. Real Gazebo flow and lidar sensors would be a later step.
 
+## Test scenarios with different-looking people
+
+The stock room's three people share one mesh and one texture, so the tracker can't tell them apart by clothes. `python3 make_people.py` makes coloured copies (red, blue, green, yellow) and writes `worlds/scenario_crossing.sdf`, `scenario_bookshelf.sdf` and `scenario_crowd.sdf`. `setup_pablo.sh` runs it. Use one with `WORLD=scenario_crossing.sdf bash run_gazebo_sitl.sh`. See [docs/FOLLOW.md](../../docs/FOLLOW.md).
+
 ## When something breaks
 
 | Symptom | Fix |

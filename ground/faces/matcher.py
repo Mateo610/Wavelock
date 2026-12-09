@@ -22,12 +22,13 @@ class FaceStats:
 
 class FaceMatcher:
     def __init__(self, engine, gallery, head_frac: float = 0.4, target_face_px: int = 96,
-                 min_face_px: int = 20):
+                 min_face_px: int = 20, ask_threshold: float = 0.35):
         self.engine = engine              # FaceEngine (or a stand-in with .detect/.embed)
         self.gallery = gallery
         self.head_frac = head_frac        # top 40% of a person box holds the head (standing or sitting)
         self.target_face_px = target_face_px
         self.min_face_px = min_face_px    # below this, recognition is guesswork: don't try
+        self.ask_threshold = ask_threshold   # below the gallery's bar but above this: "Is this Andy?"
         self.stats = FaceStats()
         self.last_scores: dict[int, float] = {}
 
@@ -59,4 +60,6 @@ class FaceMatcher:
             if m.name:
                 d.name = m.name
                 self.stats.named += 1
+            elif m.best and m.score >= self.ask_threshold:
+                d.maybe = (m.best, m.score)
         return detections

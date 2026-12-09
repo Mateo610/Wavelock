@@ -9,6 +9,7 @@ from __future__ import annotations
 import threading
 import time
 
+from ground.follow.appearance import signature
 from ground.follow.runner import Perception
 
 
@@ -64,6 +65,8 @@ class CameraPerception:
         with self._det_lock:
             if self._cached is None or self._cached.t != t:
                 dets = self.detector.detect(frame, t)
+                for d in dets:                      # clothing colours: re-ID when faces aren't visible
+                    d.feature = signature(frame, d)
                 if self.matcher is not None:
                     dets = self.matcher.annotate(frame, dets)
                 self._cached = Perception(t=t, detections=dets, frame=frame)

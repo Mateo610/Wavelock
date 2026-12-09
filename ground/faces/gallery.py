@@ -28,6 +28,7 @@ class Match:
     name: str | None
     score: float
     runner_up: float
+    best: str | None = None          # the closest person even when not confident enough to name
 
 
 def normalise_name(name: str) -> str:
@@ -94,5 +95,5 @@ class Gallery:
         best, name = scores[0]
         runner = scores[1][0] if len(scores) > 1 else 0.0
         if best >= self.threshold and best - runner >= self.margin:
-            return Match(name, best, runner)
-        return Match(None, best, runner)
+            return Match(name, best, runner, name)
+        return Match(None, best, runner, name)

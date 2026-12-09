@@ -21,7 +21,7 @@ ALLOWED: dict[str, set[str]] = {
     "voice": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "stop_follow", "abort"},
     "mcp": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "stop_follow"},
     "gesture": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "stop_follow"},
-    "follow": {"velocity", "hold"},
+    "follow": {"velocity", "hold", "land"},          # land: only after losing the target and idling
 }
 
 SAFE_ACTIONS = {"abort", "land", "hold", "stop_follow"}          # never blocked by locks/flow/bounds

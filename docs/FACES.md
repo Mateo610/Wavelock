@@ -49,7 +49,7 @@ SFace gets unreliable below about 40 px, so:
 - **Stream 1080p for "go to".** Recognition then works out to about 2 m.
 - Beyond that, the gallery answers "unknown". The drone keeps searching rather than guessing.
 
-A later behaviour could approach unknown people until their faces are big enough to check.
+"Go to Andy" deals with this by **flying up to unknown people** to read their faces (to about 2 m). It moves on when someone turns out to be someone else. When a face only *might* be Andy, it **asks** ("Is this Andy?" on the dashboard, or yes/no by voice) instead of guessing. See [FOLLOW.md](FOLLOW.md).
 
 "Face-match accuracy vs distance" is one of the project's metrics. Measure it with `faces webcam` at marked distances, then on drone footage.
 

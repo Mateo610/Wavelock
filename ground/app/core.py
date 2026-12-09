@@ -113,6 +113,19 @@ class App:
                                         confirmed=action == "arm_takeoff", **kw), wait=False)
         return {"accepted": d.accepted, "reason": d.reason}
 
+    def answer(self, body: dict) -> dict:
+        """The pilot's answer to "Is this Andy?" from the dashboard."""
+        yes = body.get("yes")
+        if not isinstance(yes, bool):
+            raise BadRequest("yes must be true or false")
+        tid = body.get("track_id")
+        if tid is not None and not isinstance(tid, int):
+            raise BadRequest("track_id must be an integer")
+        runner = self.station.behaviors
+        if runner is None or not runner.answer(yes, tid):
+            return {"accepted": False, "reason": "no question open"}
+        return {"accepted": True, "reason": "yes: going to them" if yes else "no: keep looking"}
+
     def kill(self) -> dict:
         self.station.kill()
         return {"accepted": True, "reason": "motor kill (force disarm)"}
@@ -171,7 +184,7 @@ class App:
                 "track_id": s.track_id, "detail": s.detail,
                 "distance_m": None if s.distance_m is None else round(s.distance_m, 2),
                 "bearing_deg": None if s.bearing_deg is None else round(s.bearing_deg),
-                "people": len(s.tracks), "events": runner.events[-6:][::-1]}
+                "people": len(s.tracks), "events": runner.events[-6:][::-1], "question": s.question}
 
     def _voice_state(self) -> dict | None:
         v = self.voice
@@ -193,6 +206,25 @@ class App:
         runner = self.station.behaviors
         status = runner.status if runner is not None and runner.active else None
         return _fit(draw(p.frame.copy(), p, status, getattr(self.perception, "fps", 0.0)))
+
+    def question_image(self):
+        """The person the drone is asking about, cropped with some margin."""
+        runner = self.station.behaviors
+        crop = getattr(runner, "question_crop", None) if runner is not None else None
+        if not crop or crop[0] is None:
+            return None
+        frame, d = crop
+        H, W = frame.shape[:2]
+        mx, my = d.w * 0.3, d.h * 0.1
+        x0, x1 = max(0, int((d.x - mx) * W)), min(W, int((d.x + d.w + mx) * W))
+        y0, y1 = max(0, int((d.y - my) * H)), min(H, int((d.y + d.h + my) * H))
+        if x1 - x0 < 2 or y1 - y0 < 2:
+            return None
+        import cv2
+
+        img = frame[y0:y1, x0:x1]
+        scale = 320 / img.shape[0]
+        return cv2.resize(img, (max(1, int(img.shape[1] * scale)), 320), interpolation=cv2.INTER_CUBIC)
 
     def gesture_frame(self):
         if self.gestures is None or self.gestures.frame is None:

@@ -113,6 +113,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._mjpeg(self.server.app.video_frame)
         if url.path == "/gesture.mjpg":
             return self._mjpeg(self.server.app.gesture_frame)
+        if url.path == "/question.jpg":
+            img = self.server.app.question_image()
+            if img is None:
+                return self._json(404, {"error": "no question open"})
+            import cv2
+
+            return self._send(200, cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes(),
+                              "image/jpeg")
         self._json(404, {"error": "not found"})
 
     def _mjpeg(self, get_frame) -> None:
@@ -167,6 +175,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise BadRequest("expected a JSON object")
             if url.path == "/api/command":
                 return self._json(200, app.command(body))
+            if url.path == "/api/answer":
+                return self._json(200, app.answer(body))
             if url.path == "/api/kill":
                 return self._json(200, app.kill())
             if url.path == "/api/say":

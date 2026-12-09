@@ -56,6 +56,9 @@ class VoiceService:
             stt_s: float | None = None) -> dict:
         """Handle one utterance (already text). Returns what happened, also kept in .history."""
         t_input = t_input if t_input is not None else time.monotonic()
+        answered = self._answer_question(text, via)
+        if answered is not None:
+            return answered
         with self._lock:
             res = self.vc.handle(text, t_input=t_input)
             results = []
@@ -67,6 +70,23 @@ class VoiceService:
                "total_ms": round((time.monotonic() - t_input) * 1000)}
         self.history.append(rec)
         log.info("voice (%s): %r -> %s %s", via, text, res.reply, results)
+        return rec
+
+    def _answer_question(self, text: str, via: str) -> dict | None:
+        """While the drone asks "Is this Andy?", a spoken yes/no answers it."""
+        runner = getattr(self.station, "behaviors", None)
+        q = runner.status.question if runner is not None else None
+        if q is None:
+            return None
+        from ground.voice.grammar import parse
+
+        p = parse(text)
+        if p is None or not (p.is_confirm or p.is_cancel) or not runner.answer(p.is_confirm, q["track_id"]):
+            return None
+        reply = f"Okay, going to {q['name'].title()}." if p.is_confirm else "Okay, I'll keep looking."
+        rec = {"t": time.time(), "via": via, "heard": text, "tier": "grammar", "reply": reply,
+               "results": [{"action": "answer", "accepted": True, "reason": "yes" if p.is_confirm else "no"}]}
+        self.history.append(rec)
         return rec
 
     def hear(self, audio, t_release: float | None = None, via: str = "mic") -> dict:

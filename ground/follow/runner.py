@@ -4,6 +4,18 @@ Started by the station when the arbiter accepts `follow` or `goto_person` (from 
 gestures). Its velocity commands go back through the arbiter as source "follow" (lowest priority,
 clamped, box-checked). It stops itself on lost target / arrival, and the station stops it on any
 land / hold / stop_follow / abort / kill / manual.
+
+Losing someone: the drone brakes and waits `lost_timeout_s` for them to come back (the tracker recognises
+them by their clothes when they step out from behind the couch). Then it holds, and if nobody takes over
+within `land_after_lost_s`, it lands.
+
+"Is this Andy?": when looking for Andy and the face matcher only thinks someone MIGHT be Andy, the drone
+holds and asks (dashboard card or "yes"/"no" by voice). It never approaches an unconfirmed match; no
+answer within `ask_timeout_s` counts as no.
+
+Faces are only readable within ~2 m. So "go to Andy", when nobody in view is Andy (or might be), flies
+up to each unknown person in turn (nearest first, up to `max_checks`) to see their face, then turns to
+look for more people, up to a full circle.
 """
 
 from __future__ import annotations
@@ -15,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ground.arbiter import Command
-from ground.follow.controller import FollowController
+from ground.follow.controller import FollowController, distance_m
 from ground.follow.tracker import Tracker
 from ground.follow.types import Detection, Track
 
@@ -39,19 +51,31 @@ class Status:
     bearing_deg: float | None = None
     detail: str = ""
     tracks: list[Track] = field(default_factory=list)
+    question: dict | None = None         # {"track_id", "name", "score"} while asking "Is this Andy?"
 
 
 class BehaviorRunner:
     def __init__(self, station, perceive: Callable[[], Perception],
                  controller: FollowController | None = None,
-                 hz: float = 10.0, lost_timeout_s: float = 1.5, acquire_timeout_s: float = 3.0,
-                 search_yaw_rate: float = 25.0, arrive_hold_s: float = 1.0):
+                 hz: float = 10.0, lost_timeout_s: float = 6.0, acquire_timeout_s: float = 3.0,
+                 search_yaw_rate: float = 25.0, arrive_hold_s: float = 1.0, ask_timeout_s: float = 15.0,
+                 land_after_lost_s: float | None = 30.0, tracker_factory=Tracker,
+                 max_checks: int = 5, check_hold_s: float = 1.5):
         self.station = station
         self.perceive = perceive
         self.ctl = controller or FollowController()
         self.period = 1.0 / hz
         self.lost_timeout_s = lost_timeout_s
         self.acquire_timeout_s = acquire_timeout_s
+        self.ask_timeout_s = ask_timeout_s
+        self.land_after_lost_s = land_after_lost_s
+        self.tracker_factory = tracker_factory
+        self.max_checks = max_checks          # "go to Andy": how many unknown people to fly up to and check
+        self.check_hold_s = check_hold_s      # face-reading time once close and centred
+        self.tracker: Tracker | None = None
+        self.question_crop = None            # (frame, Detection) of the person we're asking about
+        self._answer: tuple[int, bool] | None = None
+        self._gen = 0
         self.search_yaw_rate = search_yaw_rate
         self.arrive_hold_s = arrive_hold_s
         self.status = Status()
@@ -83,6 +107,9 @@ class BehaviorRunner:
         with self._lock:
             self._stop.clear()
             self._ended = False
+            self._gen += 1
+            self._answer = None
+            self.question_crop = None
             self.status = Status(state="acquiring" if name == "follow" else "searching",
                                  behavior=name, target=target)
             self.ctl.reset()
@@ -107,9 +134,22 @@ class BehaviorRunner:
         self._event(f"behaviour stopped: {reason}")
 
     # ------------------------------------------------------------------ loop
+    def answer(self, yes: bool, track_id: int | None = None) -> bool:
+        """The pilot's answer to "Is this Andy?" (dashboard or voice). False if nothing was being asked."""
+        q = self.status.question
+        if q is None or (track_id is not None and track_id != q["track_id"]):
+            return False
+        self._answer = (q["track_id"], yes)
+        return True
+
     def _run(self, name: str, target: str | None) -> None:
-        tracker = Tracker()
+        tracker = self.tracker = self.tracker_factory()
+        named = name == "goto_person" or target not in (None, "pilot")
         locked: int | None = None
+        asking_since: float | None = None
+        self._checking: int | None = None
+        self._checked: set[int] = set()
+        self._check_seen = self._check_since = None
         t_start = time.monotonic()
         last_seen = t_start
         arrived_since: float | None = None
@@ -127,6 +167,15 @@ class BehaviorRunner:
             self.status.tracks = tracks
 
             tr = self._select(tracks, locked, name, target)
+            if tr is None and named:
+                # someone might be Andy: stop and ask rather than guess (and never approach a maybe)
+                if self._handle_question(tracker, tracks, target, p, tick, asking_since):
+                    asking_since = asking_since or tick
+                    self._send(0.0, 0.0, 1.0)
+                    self._stop.wait(max(0.0, self.period - (time.monotonic() - tick)))
+                    continue
+                asking_since = None
+                tr = self._select(tracks, locked, name, target)     # a "yes" names the track right away
             if tr is not None:
                 if locked != tr.id:
                     self._event(f"locked on track {tr.id}" + (f" ({tr.name})" if tr.name else ""))
@@ -145,15 +194,18 @@ class BehaviorRunner:
                         return
             elif locked is not None and name == "follow":
                 if tick - last_seen > self.lost_timeout_s:
-                    self._finish("lost", f"lost sight of track {locked} for {self.lost_timeout_s:.1f} s")
+                    who = target if named else f"track {locked}"
+                    self._finish("lost", f"lost sight of {who} for {self.lost_timeout_s:.0f} s")
                     return
+                self.status.state = "reacquiring"
                 self._send(0.0, 0.0, 1.0)                            # brake while we wait to re-acquire
             elif name == "follow":
                 if tick - t_start > self.acquire_timeout_s:
-                    named = target not in (None, "pilot")
                     self._finish("lost", f"{target} not in view" if named else "nobody in view to follow")
                     return
                 self._send(0.0, 0.0, 1.0)
+            elif self._check_people(tracks, s, tick, target):      # goto: fly up to someone to see a face
+                prev_yaw = None
             else:                                                    # goto_person: turn to look for them
                 if prev_yaw is not None:
                     searched += abs((s.yaw_deg - prev_yaw + 540) % 360 - 180)
@@ -164,6 +216,88 @@ class BehaviorRunner:
                 self.status.state = "searching"
                 self._send(0.0, self.search_yaw_rate, 1.0)
             self._stop.wait(max(0.0, self.period - (time.monotonic() - tick)))
+
+    def _check_people(self, tracks, s, tick, target) -> bool:
+        """'Go to Andy' and nobody in view is (maybe) Andy: approach unknown people to read their faces."""
+        by_id = {t.id: t for t in tracks}
+        if self._checking is not None:
+            tid = self._checking
+            t = by_id.get(tid)
+            if t is None:
+                if tick - self._check_seen > 1.0:
+                    self._done_checking(tid, "lost sight of them")
+                    return self._check_people(tracks, s, tick, target)
+                self._send(0.0, 0.0, 1.0)
+                return True
+            self._check_seen = tick
+            if t.name and t.name != target:
+                self._done_checking(tid, f"that's {t.name}")
+                return self._check_people(tracks, s, tick, target)
+            cmd = self.ctl.step(t.det, s.alt)
+            close = cmd.distance_m is None or cmd.distance_m <= self.ctl.g.distance_m + 0.3
+            if close and abs(cmd.bearing_deg) < 10:
+                self._check_since = self._check_since or tick
+                if tick - self._check_since > self.check_hold_s:
+                    self._done_checking(tid, "no face match")
+                    return self._check_people(tracks, s, tick, target)
+            else:
+                self._check_since = None
+            self.status.state, self.status.track_id = "checking", tid
+            self.status.distance_m, self.status.bearing_deg = cmd.distance_m, cmd.bearing_deg
+            self._send(cmd.vx, cmd.yaw_rate, t.det.score)
+            return True
+        if len(self._checked) >= self.max_checks:
+            return False
+        cands = [t for t in tracks
+                 if t.id not in self._checked and not t.name and not t.maybe and t.hits >= 3]
+        if not cands:
+            return False
+        t = max(cands, key=lambda t: t.det.area)                    # nearest first
+        self._checking, self._check_seen, self._check_since = t.id, tick, None
+        self.ctl.reset()
+        d = distance_m(t.det, self.ctl.cam, s.alt)
+        self._event(f"checking track {t.id}" + (f" at {d:.1f} m" if d else "") + f": is it {target}?")
+        return True
+
+    def _done_checking(self, tid: int, why: str) -> None:
+        self._checked.add(tid)
+        self._checking = None
+        self.ctl.reset()
+        self._event(f"track {tid}: {why}")
+
+    def _handle_question(self, tracker, tracks, target, p, tick, asking_since) -> bool:
+        """True while a question about `target` is open (the loop then holds still)."""
+        q = self.status.question
+        if q is None:
+            maybes = [t for t in tracks if t.maybe == target]
+            if not maybes:
+                return False
+            t = max(maybes, key=lambda t: t.det.area)
+            score = t.det.maybe[1] if t.det.maybe else 0.0
+            self.status.question = {"track_id": t.id, "name": target, "score": round(score, 2)}
+            self.question_crop = (p.frame, t.det) if p.frame is not None else None
+            self.status.state = "asking"
+            self._event(f"asking: is track {t.id} {target}? (face score {score:.2f})")
+            return True
+        ans, self._answer = self._answer, None
+        tid = q["track_id"]
+        if ans is not None and ans[0] == tid:
+            (tracker.confirm if ans[1] else tracker.reject)(tid, target)
+            if not ans[1]:
+                self._checked.add(tid)                               # they said no: don't go check them
+            self._event(f"pilot: track {tid} {'IS' if ans[1] else 'is NOT'} {target}")
+        elif asking_since is not None and tick - asking_since > self.ask_timeout_s:
+            tracker.reject(tid, target)                              # no answer = don't approach
+            self._checked.add(tid)
+            self._event(f"no answer about track {tid}: not approaching")
+        else:
+            for t in tracks:                                         # keep the crop fresh while asking
+                if t.id == tid and p.frame is not None:
+                    self.question_crop = (p.frame, t.det)
+            return True
+        self.status.question = None
+        self.question_crop = None
+        return False
 
     def _select(self, tracks: list[Track], locked: int | None, name: str, target: str | None) -> Track | None:
         if locked is not None:
@@ -190,11 +324,34 @@ class BehaviorRunner:
 
     def _finish(self, state: str, detail: str, hold: bool = True) -> None:
         self._ended = True
+        self.status.question = None
+        self.question_crop = None
+        if state == "lost" and self.land_after_lost_s is not None:
+            detail += f"; holding, landing in {self.land_after_lost_s:.0f} s unless someone takes over"
         self.status.state, self.status.detail = state, detail
         self._event(f"{state}: {detail}")
         self._stop.set()
         if hold:
             self.station.submit(Command(source="follow", action="hold"))
+        if state == "lost" and self.land_after_lost_s is not None:
+            gen, t_lost = self._gen, time.monotonic()
+            threading.Thread(target=self._land_if_idle, args=(gen, t_lost), daemon=True,
+                             name="wavelock-lost-land").start()
+
+    def _land_if_idle(self, gen: int, t_lost: float) -> None:
+        """Nobody to follow and nobody flying: don't hover until the battery runs out."""
+        end = t_lost + self.land_after_lost_s
+        while time.monotonic() < end:
+            time.sleep(min(0.2, max(0.0, end - time.monotonic())))
+            if gen != self._gen:
+                return                                   # a new behaviour started
+        if getattr(self.station, "last_command_t", 0.0) > t_lost or self.active:
+            return                                       # someone gave a command since: they're flying
+        s = self.station.link.snapshot()
+        if not s.armed or s.mode != "GUIDED" or getattr(self.station, "manual_active", False):
+            return
+        self._event(f"nobody took over for {self.land_after_lost_s:.0f} s after losing the target: landing")
+        self.station.submit(Command(source="follow", action="land"))
 
     def _event(self, msg: str) -> None:
         self.events.append(msg)

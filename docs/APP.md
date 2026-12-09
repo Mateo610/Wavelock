@@ -36,6 +36,7 @@ It prints the dashboard URL, which includes a token, for example `http://pablo:8
 | Top bar | Link age, mode, armed, height, battery, flow ready, who holds control (priority lock), **hold-to-KILL** (0.6 s) |
 | Video | The drone camera with person boxes, names, and follow state. There's a tab for the gesture webcam when `--gestures` is on. |
 | Flight | **Take off** (click, then **Confirm** within 5 s), Hold (Space), Land (L), Abort, Follow / Stop, Go to *enrolled person*, nudges (0.5 m, 0.3 m up/down, 45° turns) |
+| "Is this Andy?" | It pops up when a face only *might* be the person you asked for. It shows a photo of them, with **Yes** / **No** buttons (or say "yes" / "no"). The drone holds still until you answer, or for 15 s. |
 | Voice | Type a command, or **hold to talk** into the laptop mic. The history shows what it heard, the reply, accepted or refused with the reason, and the latency. |
 | Decisions | Every arbiter decision from every source, newest first, with the reason |
 | System | Status of each component: camera, gamepad, voice, gestures, MCP. Also the last flight-controller messages. |
