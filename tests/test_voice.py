@@ -259,14 +259,81 @@ def test_ollama_unreachable_is_safe():
 def test_evaluator_counts_a_wrong_llm_answer():
     from ground.voice.evaluate import evaluate
 
-    cases = [("spin to face the window on your right", {"action": "yaw", "yaw": [60, 120]}, "llm"),
-             ("do a flip", {"action": "none"}, "llm")]
-    always_left = FakeLLM({"action": "move", "forward_m": 0, "right_m": -0.5, "up_m": 0, "yaw_deg": 0,
-                           "reply": "", "target": None})
-    rep = evaluate(lambda: VoiceController(llm=always_left, grammar=False), cases)
-    assert [o.verdict for o in rep.outcomes] == ["wrong", "wrong"]
+    def one(case, intent):
+        full = {"action": "none", "forward_m": 0, "right_m": 0, "up_m": 0, "yaw_deg": 0, "target": None,
+                "reply": "", **intent}
+        rep = evaluate(lambda: VoiceController(llm=FakeLLM(full), grammar=False), [case])
+        return rep.outcomes[0].verdict
+
+    # wrong in ways the word checks can't see: too small a turn, a hold nobody asked for
+    assert one(("spin to face the window on your right", {"action": "yaw", "yaw": [60, 120]}, "llm"),
+               {"action": "yaw", "yaw_deg": 45}) == "wrong"
+    assert one(("do a flip", {"action": "none"}, "llm"), {"action": "hold"}) == "wrong"
+    # and one they do catch: right said, left done -> dropped, so only a miss
+    assert one(("spin to face the window on your right", {"action": "yaw", "yaw": [60, 120]}, "llm"),
+               {"action": "yaw", "yaw_deg": -90}) == "missed"
 
 
 def test_evaluator_cli_grammar_only_passes():
     from ground.voice.evaluate import main
     assert main([]) == 0
+
+
+def test_guard_turns_every_real_llm_mistake_into_a_miss():
+    """Replay qwen2.5:7b's actual answers from Pablo (tests/data/llm_replay_qwen25_7b.json): with the
+    LLM on its own it got 36 phrases WRONG. Through the word checks, none of them may still be wrong."""
+    import json
+    from pathlib import Path
+
+    from ground.voice.eval_set import CASES, ENROLLED
+    from ground.voice.evaluate import evaluate
+
+    data = json.loads((Path(__file__).parent / "data" / "llm_replay_qwen25_7b.json").read_text())
+    answers = data["answers"]
+
+    class Replay:
+        names: list[str] = []
+
+        def interpret(self, text):
+            return answers.get(text)
+
+    cases = [c for c in CASES if c[0] in answers]
+    assert len(cases) >= 45
+
+    def run(grammar):
+        rep = evaluate(lambda: VoiceController(llm=Replay(), names=lambda: ENROLLED, grammar=grammar), cases)
+        return [(o.text, o.got) for o in rep.outcomes if o.verdict == "wrong"]
+
+    assert run(grammar=True) == []          # as it flies: grammar first, LLM + word checks for the rest
+    # the LLM alone: 34 of these 50 were wrong before the checks; what's left is default step sizes
+    # (0.3 vs 0.5 m when no distance was said), hold-vs-move and a compound - all handled by the grammar
+    assert len(run(grammar=False)) <= 17
+
+
+@pytest.mark.parametrize("text,intent,ok", [
+    ("turn left", {"action": "yaw", "yaw_deg": 90}, False),                       # mirror-image sign
+    ("go left one meter", {"action": "move", "forward_m": -0.3}, False),         # wrong axis entirely
+    ("nudge toward the couch on your left", {"action": "move", "right_m": -0.3, "up_m": 0.3}, True),
+    ("don't turn left", {"action": "yaw", "yaw_deg": -45}, False),
+    ("follow him", {"action": "follow", "target": "andy"}, False),                # invented a person
+    ("go to Andie", {"action": "goto_person", "target": "andy"}, True),         # Whisper spelling: fine
+])
+def test_guard_cases(text, intent, ok):
+    from ground.voice.guard import check
+    from ground.voice.llm import intent_to_parsed
+
+    full = {"forward_m": 0, "right_m": 0, "up_m": 0, "yaw_deg": 0, "target": None, "reply": "", **intent}
+    p, why = check(text, intent_to_parsed(full), ["andy", "matt", "sam"])
+    assert (p is not None) is ok, why
+    if text.startswith("nudge"):
+        assert p.dz == 0 and p.dy == -0.3                                          # unasked climb removed
+
+
+def test_guard_bare_stop_is_a_hold_and_orbit_gets_the_named_person():
+    from ground.voice.grammar import Parsed
+    from ground.voice.guard import check
+
+    assert check("you can stop now", Parsed("stop_follow"))[0].action == "hold"
+    p, _ = check("orbit Andy", Parsed("orbit", target="pilot", dy=1.0), ["andy", "sam"])
+    assert p.target == "andy"
+    assert check("orbit Bob", Parsed("orbit", target="pilot", dy=1.0), ["andy"])[0] is None

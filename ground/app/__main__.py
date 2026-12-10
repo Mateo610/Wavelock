@@ -73,7 +73,11 @@ def main(argv: list[str] | None = None) -> None:
 
     print(f"connecting to {args.url} ...")
     link = MavLink(args.url)
-    link.connect(timeout=120)
+    try:
+        link.connect(timeout=120)
+    except TimeoutError:
+        raise SystemExit(f"No heartbeat from {args.url}. Is SITL running? (With Gazebo, SITL only starts "
+                         "talking once Gazebo is up: check the run_gazebo_sitl.sh window.)") from None
     print("waiting for rangefinder + EKF origin ...")
     link.wait_for(lambda s: s.rangefinder_m is not None, 60)
     if not link.ensure_origin(60):

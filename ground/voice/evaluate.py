@@ -61,7 +61,8 @@ def outcome_of(vc: VoiceController, text: str) -> tuple[dict, str, float | None]
 
 
 def matches(expected: dict, got: dict) -> bool:
-    if expected["action"] != got["action"]:
+    want = expected["action"]
+    if got["action"] not in (want if isinstance(want, list) else [want]):
         return False
     for k, tol in TOL_ABS.items():
         want = expected.get(k, 0.0)

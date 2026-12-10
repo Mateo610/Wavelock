@@ -250,7 +250,7 @@ CASES: list[tuple] = [
     ("never mind, just hover", {"action": "hold"}, "llm"),
     ("lift yourself up into the air", {"action": "takeoff"}, "llm"),
     ("I'm done, bring it in and land", {"action": "land"}, "llm"),
-    ("don't turn left", {"action": "none"}, "llm"),
+    ("don't turn left", {"action": ["none", "hold"]}, "llm"),     # stopping is a fine answer too
     ("what can you do", {"action": "none"}, "llm"),
     ("sing a song", {"action": "none"}, "llm"),
     ("fly out the window", {"action": "none"}, "llm"),

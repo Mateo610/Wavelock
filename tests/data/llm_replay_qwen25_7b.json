@@ -1,0 +1,458 @@
+{
+ "model": "qwen2.5:7b-instruct",
+ "host": "Pablo (RTX 3090)",
+ "date": "2026-12-10",
+ "note": "Real LLM answers for every phrase it got wrong or missed in the first Pablo run. Replayed by tests/test_voice.py.",
+ "answers": {
+  "could you nudge yourself toward the couch on your left": {
+   "action": "move",
+   "forward_m": 0.0,
+   "right_m": 1.0,
+   "up_m": 0.3,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "rotate a quarter turn to the left": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Turning left 90 degrees."
+  },
+  "move toward the ceiling a little": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "I move in horizontal directions, not up or down."
+  },
+  "make a quarter turn to your right": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Turning right 90 degrees."
+  },
+  "can you find where Andy is": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "I can follow or go to a person, not find them."
+  },
+  "you can stop now": {
+   "action": "stop_follow",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "don't turn left": {
+   "action": "hold",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "come down": {
+   "action": "move",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": -0.3,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "Bring it down.": {
+   "action": "hold",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "move right": {
+   "action": "move",
+   "forward_m": 0.0,
+   "right_m": 0.3,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "go left": {
+   "action": "move",
+   "forward_m": 0.5,
+   "right_m": -0.3,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "go left one meter": {
+   "action": "move",
+   "forward_m": -0.3,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "move forward half a meter": {
+   "action": "move",
+   "forward_m": 0.25,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "go one meter forward": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Moving forward 1 meter."
+  },
+  "move to the left": {
+   "action": "move",
+   "forward_m": 0.5,
+   "right_m": -0.3,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "Move to your right.": {
+   "action": "move",
+   "forward_m": 0.0,
+   "right_m": 0.3,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "go a little to the left": {
+   "action": "move",
+   "forward_m": 0.25,
+   "right_m": -0.25,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "a little to the left": {
+   "action": "move",
+   "forward_m": 0.25,
+   "right_m": -0.25,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "Um, go forward.": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Moving forward."
+  },
+  "go straight ahead": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Moving forward."
+  },
+  "head left about two feet": {
+   "action": "yaw",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 60.0,
+   "target": null,
+   "reply": ""
+  },
+  "go up": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Moving up 0.3 meters."
+  },
+  "go higher": {
+   "action": "hold",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "descend": {
+   "action": "hold",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "lower": {
+   "action": "hold",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "come down a little": {
+   "action": "move",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": -0.1,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "inch forward": {
+   "action": "move",
+   "forward_m": 0.025,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "turn left": {
+   "action": "yaw",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 90.0,
+   "target": null,
+   "reply": ""
+  },
+  "rotate ninety degrees right": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Turning right 90 degrees."
+  },
+  "turn to the right": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Turning right."
+  },
+  "turn left a little": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Turning slightly left."
+  },
+  "turn counterclockwise": {
+   "action": "yaw",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": -90.0,
+   "target": null,
+   "reply": ""
+  },
+  "turn around": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Turning around."
+  },
+  "look left": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Turning left."
+  },
+  "follow me around": {
+   "action": "orbit",
+   "forward_m": 0.0,
+   "right_m": 1.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": "pilot",
+   "reply": ""
+  },
+  "follow him": {
+   "action": "follow",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": "andy",
+   "reply": ""
+  },
+  "Go up and turn left.": {
+   "action": "move",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.3,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "turn right and go forward one meter": {
+   "action": "move",
+   "forward_m": 0.0,
+   "right_m": 1.0,
+   "up_m": 0.3,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "Move left two meters.": {
+   "action": "move",
+   "forward_m": 0.0,
+   "right_m": -0.6,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "Go left like a foot.": {
+   "action": "move",
+   "forward_m": -0.3,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "Strafe left.": {
+   "action": "move",
+   "forward_m": 0.0,
+   "right_m": -0.4,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "Down.": {
+   "action": "move",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": -0.1,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": ""
+  },
+  "Turn left 90.": {
+   "action": "yaw",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 90.0,
+   "target": null,
+   "reply": ""
+  },
+  "Turn a little to the right.": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Turning slightly right."
+  },
+  "Spin right.": {
+   "action": "none",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": null,
+   "reply": "Turning right."
+  },
+  "Go to Andrew.": {
+   "action": "goto_person",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": "andy",
+   "reply": ""
+  },
+  "Find Sammy.": {
+   "action": "follow",
+   "forward_m": 0.0,
+   "right_m": 0.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": "sam",
+   "reply": ""
+  },
+  "Orbit Andy.": {
+   "action": "orbit",
+   "forward_m": 0.0,
+   "right_m": 1.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": "pilot",
+   "reply": ""
+  },
+  "circle around Sam to your left": {
+   "action": "orbit",
+   "forward_m": 0.0,
+   "right_m": -1.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": "pilot",
+   "reply": ""
+  },
+  "orbit Bob": {
+   "action": "orbit",
+   "forward_m": 0.0,
+   "right_m": 1.0,
+   "up_m": 0.0,
+   "yaw_deg": 0.0,
+   "target": "pilot",
+   "reply": ""
+  }
+ }
+}

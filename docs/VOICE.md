@@ -44,6 +44,13 @@ Every reply says what was sent ("Moving left 0.5 m.", "Turning right 90°.") and
 Anything else goes to the **LLM tier** ("nudge yourself toward the couch on your left" → move left 0.25 m).
 - Its output is constrained by a JSON schema and validated again. Malformed, unknown or absurd output = no command.
 - The prompt gives it the same rules: one action, negations, vague distances, places aren't people, and the list of enrolled names.
+- **Word checks** ([`guard.py`](../ground/voice/guard.py)) then compare the LLM's answer with the words actually said, and drop it (a miss: "say that again") when they disagree:
+  - A negated sentence never becomes a movement.
+  - A direction that was said must match the sign the LLM chose: left/right, up/down, forward/back, clockwise/counter-clockwise.
+  - A number that was said must be the number used.
+  - An axis nobody mentioned is zeroed (no surprise 0.3 m climb).
+  - A named person must actually be in the sentence (Whisper spellings still pass).
+  - A bare "stop" is a hold, not "stop following".
 - An LLM "takeoff" still needs the spoken "confirm".
 
 ## How well it understands: the phrase set
@@ -70,12 +77,27 @@ python -m ground.voice.evaluate --ollama ... --llm-only --failures  # the LLM on
 | New grammar, **held-out** phrases written afterwards, first run | 88.6 % (39 / 44) | 0 |
 | Now (held-out misses fixed and added to the set) | 100 % (176 / 176) | 0 |
 
-The 41 LLM-tier phrases are the 40-paraphrase test from the plan (task 4.3). The grammar alone gets 10 of them and gets none wrong. **The LLM score is measured on Pablo** (models can't download in the cloud workspace). Run the third command above and put the numbers in this table:
+The 42 LLM-tier phrases are the 40-paraphrase test from the plan (task 4.3). The grammar alone now gets 16 of them and gets none wrong.
 
-| Model | LLM-tier accuracy | Wrong | Latency p50 / p95 |
-|---|---|---|---|
-| qwen2.5:7b-instruct | _run on Pablo_ | | |
-| qwen2.5:14b-instruct | _run on Pablo_ | | |
+**First run on Pablo (qwen2.5:7b-instruct, 2026-12-10):**
+
+| | LLM-tier phrases | All 224 | Wrong | LLM latency p50 / p95 |
+|---|---|---|---|---|
+| Grammar + LLM (as it flies) | 81.0 % (34 / 42) | **96.4 %** | 3 | 2.19 / 2.76 s |
+| LLM on its own (`--llm-only`) | 78.6 % | 77.2 % | **36** | 2.21 / 3.29 s |
+
+The LLM on its own is the reason the grammar goes first:
+- **Mirror-image signs:** "turn left" → turn *right* 90°, and "turn left 90" did the same.
+- **Wrong axes:** "go left one meter" → *back* 0.3 m. "go left" → forward *and* left.
+- **Invented details:** "follow him" → follow Andy. "go to Andrew" → Andy. "nudge toward the couch on your left" → *right* 1 m and up 0.3 m.
+- **Lost actions:** "go higher" / "descend" → hold.
+
+**After that run:**
+- **Word checks added** (above). Replayed against the LLM's actual answers (`tests/data/llm_replay_qwen25_7b.json`), they cut the LLM-alone mistakes on those phrases from 34 to 17. What's left is step sizes when no distance was said, and hold-vs-move, which the grammar handles.
+- **As it flies (grammar first), 0 of the 50 replayed phrases are wrong.**
+- **Grammar now also covers** "a quarter turn to the left", "toward the ceiling", "hover near Matt", "find where Andy is" and "you can stop now". **The prompt** now says it can climb, says a bare "stop" is a hold, and says a reply describing a movement must use that movement's action.
+
+**2.2 s is slow for a 7B model on a 3090** (expect well under 0.5 s). Ollama is probably running it on the CPU: check `ollama ps` (the PROCESSOR column should say 100% GPU) and `nvidia-smi`. The grammar answers ~80% of phrases instantly either way.
 
 ## Run voice
 

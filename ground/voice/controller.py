@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from ground.arbiter import Command
 
 from .grammar import NOT_NAMES, Parsed, parse
+from .guard import check
 from .llm import LLMClient, intent_to_parsed
 
 PILOT_WORDS = {"pilot", "me", "us", "the pilot", "you"}
@@ -68,6 +69,10 @@ class VoiceController:
             timings["llm_s"] = self.clock() - t1
             parsed = intent_to_parsed(intent) if intent else None
             reply = (intent or {}).get("reply", "") if isinstance(intent, dict) else ""
+            if parsed is not None:                           # the LLM translates; words decide
+                parsed, why = check(text, parsed, self.names() if self.names is not None else None)
+                if parsed is None:
+                    reply = why
             tier = "llm" if parsed else "none"
 
         if parsed is None:

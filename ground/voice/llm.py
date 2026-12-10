@@ -33,7 +33,8 @@ INTENT_SCHEMA = {
 SYSTEM_PROMPT = """You convert ONE spoken instruction for a small indoor drone into JSON.
 Output ONLY JSON matching the schema. Fields:
 - action: move | yaw | hold | land | takeoff | follow | goto_person | orbit | stop_follow | none
-- forward_m, right_m, up_m: metres in the drone's own frame (negative = back/left/down).
+- forward_m, right_m, up_m: metres in the drone's own frame (negative = back/left/down). It CAN climb
+  and descend (up_m). Only fill the axes that were asked for; leave the others 0.
 - yaw_deg: degrees, positive = turn right (clockwise), negative = turn left.
 - target: for follow / goto_person: "pilot" for me/us/the pilot, otherwise a person's name.
 - reply: one short sentence to say back to the pilot.
@@ -45,7 +46,10 @@ Rules:
 - ONE action only. If the sentence asks for two different things, use "none" with the reply
   "One command at a time, please." Exception: if landing is one of them, use "land".
 - "Don't X" never means X. "Don't move" / "stay still" = hold; any other negation = none.
-- stop / wait / hover / stay = hold. stop following / chasing / tracking = stop_follow.
+- stop / wait / hover / stay / "you can stop" = hold. stop_follow ONLY when following, chasing or
+  tracking is mentioned.
+- find X / where is X / go near X / hover near X = goto_person X.
+- If your reply describes a movement, the action must be that movement (never "none").
 - follow = keep going after someone; goto_person = go to them once and stop; orbit = circle around
   someone while facing them (right_m 1 = slide to the right, -1 = to the left; default right).
   Only use a name from the enrolled list (pick the one it sounds like); otherwise none, and say who

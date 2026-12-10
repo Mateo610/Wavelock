@@ -60,7 +60,8 @@ _MOVE_VERBS = r"move|go|fly|head|scoot|slide|shift|step|drift|inch|nudge|strafe|
 _YAW_VERBS = r"turn|rotate|yaw|spin|pivot|swivel|look"
 
 FILLERS = (r"please|okay|ok|alright|all right|hey|drone|wavelock|now|just|uh+|um+|uhm|er|erm|so|"
-           r"can you|could you|would you|will you|i want you to|i need you to|go ahead and|let's|lets|"
+           r"can you|could you|would you|will you|you can|i want you to|i need you to|go ahead and|"
+           r"go and|come and|let's|lets|"
            r"about|roughly|approximately|more")
 NOISE = re.compile(r"(thank you|thanks|thanks for watching|thank you for watching|you|bye|bye bye|music|"
                    r"subscribe|silence)( (so much|very much))?")
@@ -237,14 +238,20 @@ def parse(text: str) -> Parsed | None:
     m = re.fullmatch(r"(?:follow|track|tail) (?P<who>[a-z][a-z'\-]*)", t)
     if m:                       # one word; "follow the guy in red" goes to the LLM / gets a clear "can't"
         return Parsed("follow", target=m.group("who").strip())
-    m = re.fullmatch(r"(?:(?:go|fly|head|move|come)(?: over)? to|(?:go )?(?:find|see|visit)) "
-                     r"(?P<who>[a-z][a-z'\-]*)", t)
+    m = (re.fullmatch(r"(?:(?:go|fly|head|move|come)(?: over)? to|(?:go )?(?:find|see|visit)|"
+                      r"(?:hover|go|fly|head|move|come)(?: over)? (?:near|next to|by|up to)) "
+                      r"(?P<who>[a-z][a-z'\-]*)", t)
+         or re.fullmatch(r"find where (?P<who>[a-z][a-z'\-]*) is", t))
     if m and m.group("who") not in NOT_NAMES:
         return Parsed("goto_person", target=re.sub(r"'s$", "", m.group("who")))
 
     # --- yaw
     if re.fullmatch(r"(?:turn|spin) around|(?:do )?(?:a )?180(?: degrees)?|face the other way", t):
         return Parsed("yaw", yaw_deg=180.0)
+    m = re.fullmatch(rf"(?:(?:{_YAW_VERBS}|make|do|take)(?: a)? )?(?P<n>{_NUM}) turn"
+                     rf"(?: to)?(?: the| your)? (?P<side>{_SIDE})", t)       # "a quarter turn to the left"
+    if m and float(m.group("n")) <= 1:
+        return Parsed("yaw", yaw_deg=SIDES[m.group("side")] * float(m.group("n")) * 360)
     m = (re.fullmatch(rf"(?:{_YAW_VERBS})(?: (?P<small0>{_SMALL}))?(?: to)?(?: the| your)? (?P<side>{_SIDE})"
                       rf"(?: (?:by )?(?P<n>{_NUM})(?: (?:degrees|degree|deg))?| (?P<small>{_SMALL}))?", t)
          or re.fullmatch(rf"(?:{_YAW_VERBS}) (?:by )?(?P<n>{_NUM})(?: (?:degrees|degree|deg))?"
@@ -256,7 +263,9 @@ def parse(text: str) -> Parsed | None:
         return Parsed("yaw", yaw_deg=SIDES[m.group("side")] * deg)
 
     # --- moves
-    t2 = re.sub(r"\b(?:climb|rise|ascend|raise)(?: up)?\b", "up", t)
+    t2 = re.sub(r"\b(?:towards?|to) the (?:ceiling|roof)\b", "up", t)
+    t2 = re.sub(r"\b(?:towards?|to) the (?:floor|ground)\b", "down", t2)
+    t2 = re.sub(r"\b(?:climb|rise|ascend|raise)(?: up)?\b", "up", t2)
     t2 = re.sub(r"\b(?:descend|drop|sink)(?: down)?\b", "down", t2)
     m = re.fullmatch(rf"back (?:up|off|away)(?: (?:(?P<n>{_NUM}) ?(?P<u>{_UNIT})?|(?P<small>{_SMALL})))?", t2)
     if m:

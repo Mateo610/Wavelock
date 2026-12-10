@@ -24,6 +24,17 @@ if ! grep -q "RNG_1 << i" "$AP/libraries/SITL/SIM_JSON.cpp"; then
 fi
 [ -f "$HERE/models/wavelock_iris/model.sdf" ] || { echo "model missing - run: python3 $HERE/make_model.py"; exit 1; }
 
+# The scenario worlds (scenario_crossing / _bookshelf / _crowd) are generated, not in git: make them now.
+if [ ! -f "$HERE/worlds/$WORLD" ] && [[ "$WORLD" == scenario_* ]]; then
+  echo "$WORLD not generated yet - running make_people.py (downloads the actor mesh once)..."
+  if command -v uv >/dev/null; then (cd "$SIM/.." && uv run python "$HERE/make_people.py") || true
+  else python3 "$HERE/make_people.py" || true; fi
+fi
+if [ ! -f "$HERE/worlds/$WORLD" ]; then
+  echo "No world called $WORLD. Available:"; (cd "$HERE/worlds" && ls -1 ./*.sdf | sed 's|^\./|  |')
+  exit 1                     # (gz would otherwise try to download it from Fuel and quit)
+fi
+
 PIDS=()
 cleanup() { echo; echo "stopping..."; kill "${PIDS[@]}" 2>/dev/null || true; wait 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
@@ -33,6 +44,8 @@ GZ_ARGS=(-v"${GZ_VERBOSE:-3}" -r "$WORLD")
 echo "starting Gazebo: gz sim ${GZ_ARGS[*]}"
 gz sim "${GZ_ARGS[@]}" &
 PIDS+=($!)
+sleep 3
+kill -0 "${PIDS[0]}" 2>/dev/null || { echo "Gazebo exited right away - see the messages above"; exit 1; }
 
 # SITL talks to the ArduPilotPlugin over JSON/UDP 9002. Param order matters: later files win.
 # copter.parm (SITL basics) -> sitl_indoor.parm (no GPS, flow + rangefinder, fence, failsafes) ->
