@@ -1,5 +1,5 @@
 """
-Parametric 3" ducted indoor drone frame — v0.5.1
+Parametric 3" ducted indoor drone frame — v0.5.2
 Generates STL + STEP for every printed part, test coupons, an arm stiffness
 analysis and automatic fit/clearance checks.
 
@@ -15,7 +15,7 @@ import os
 
 import cadquery as cq
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 
 # ----------------------------------------------------------------------------
 # PARAMETERS
@@ -55,6 +55,9 @@ PARAMS = {
     # --- Fits ---
     "m2_clear": 2.2,           # tune with hole gauge
     "m2_tap": 1.8,             # tune with hole gauge
+    "plate_m2_clear": 2.4,     # v0.5.2: plate clearance holes (were 2.2; the first layer squeezes them shut)
+    "hole_chamfer": 0.6,       # v0.5.2: 45° lead-in where each plate hole meets the top face (the bed side)
+    "tap_chamfer": 0.9,        # ...bigger on the duct-tab holes: those screws go in from the top
 
     # --- Main plate (PETG-CF) — v0.2 stiffened ---
     "plate_t": 3.0,            # v0.4: rib carries stiffness (v0.1 3.5, v0.2-0.3 4.0)
@@ -163,6 +166,14 @@ def bumper_bars():
     return bars
 
 
+def _lead_in(x, y, z_top, d, ch):
+    """45° countersink cone at a hole's top-face end: d at depth ch below z_top, d + 2*ch at the face."""
+    extra = 0.2                                  # poke out past the face: no coincident surfaces
+    cone = cq.Solid.makeCone(d / 2, d / 2 + ch + extra, ch + extra, cq.Vector(x, y, z_top - ch),
+                             cq.Vector(0, 0, 1))
+    return cq.Workplane("XY").add(cone)
+
+
 def main_plate():
     t, r = P["plate_t"], P["r_motor"]
     body = (cq.Workplane("XY").rect(P["center_w"], P["center_w"]).extrude(t)
@@ -215,14 +226,25 @@ def main_plate():
         for s in SPOKE_ANGLES:
             ex, ey = polar(P["tab_hole_r"], ang + s)
             pts_tab.append((mx + ex, my + ey))
-    body = body.cut(cq.Workplane("XY").pushPoints(pts_motor).circle(P["m2_clear"] / 2).extrude(t))
+    body = body.cut(cq.Workplane("XY").pushPoints(pts_motor).circle(P["plate_m2_clear"] / 2).extrude(t))
     body = body.cut(cq.Workplane("XY", origin=(0, 0, zlo)).pushPoints(pts_tab)
                     .circle(P["m2_tap"] / 2).extrude(depth))
 
     cam = [(P["cam_x"], 6), (P["cam_x"], -6)]
     flow = [(P["flow_x"], 9), (P["flow_x"], -9)]
     body = body.cut(cq.Workplane("XY").pushPoints(stack_pts() + cam + flow)
-                    .circle(P["m2_clear"] / 2).extrude(t))
+                    .circle(P["plate_m2_clear"] / 2).extrude(t))
+    # The plate prints top face DOWN, so every hole starts in the first layer, where squish half-closes
+    # small holes ("they barely show on the flat side"). A 45° lead-in cone at the top face fixes that
+    # and gives the screw a start.
+    c, ct = P["hole_chamfer"], P["tap_chamfer"]
+    for pts, d, ch in ((pts_motor + stack_pts() + cam + flow, P["plate_m2_clear"], c),
+                       (pts_tab, P["m2_tap"], ct)):
+        for (x, y) in pts:
+            body = body.cut(_lead_in(x, y, t, d, ch))
+    for ang in MOTOR_ANGLES:
+        mx, my = polar(r, ang)
+        body = body.cut(_lead_in(mx, my, t, P["motor_center_hole"], c))
     body = body.cut(cq.Workplane("XY").rect(10, 6).extrude(t))                 # wire pass-through
     # lightening windows in the center body (between stack holes, clear of the flow screws)
     for (wx, wy) in [(0, 9.5), (0, -9.5)]:

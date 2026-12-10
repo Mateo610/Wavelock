@@ -1,5 +1,11 @@
 # Frame changelog
 
+## v0.5.2 — easier screw holes in the plate
+- **Holes were closing up on the flat side.** The plate prints top face down, so every hole starts in the first layer, where squish (elephant's foot) half-closes small holes.
+- **45° lead-in at the top face of every plate hole:** 0.6 mm on the clearance holes (motor, stack, camera, flow, motor centre) and 0.9 mm on the duct-tab pilot holes, since the duct screws go in from that side. Every hole now opens to a 3.6 mm cone at the face, easy to see and to start a screw in.
+- **Plate clearance holes 2.2 → 2.4 mm** (`plate_m2_clear`) so screws drop through without reaming. The duct-tab pilot stays 1.8 mm under the lead-in so the M2 still self-taps into the rib.
+- Only `main_plate.stl` changed (24.3 g). Every other STL is byte-identical to v0.5.1. Checks: all pass, mesh watertight with 0 non-manifold edges.
+
 ## v0.5.1 — printable, lighter ducts
 - **Fixed: `duct.stl` had 298 non-manifold edges** (slicers flag it). It was built from unions and cuts of coincident cylinders. The duct is now ONE revolved cross-section plus the tabs, and every exported STL is checked watertight with 0 non-manifold edges (the build stops if not).
 - **Lighter duct: 10.0 → 7.6 g each (−9.6 g for four).** The wall is 0.8 mm (2 perimeters) between a 1.2 × 2.5 mm base band (same footprint, so the plate, motor spacing and every clearance check are unchanged) and the lip.
