@@ -146,6 +146,12 @@ def _voice(args, station, gallery):
     from ground.voice.service import VoiceService
 
     llm = OllamaClient(args.ollama, args.llm_model) if args.ollama else None
+    if llm is not None:
+        def warm():                                   # load the model now, and say if it won't fit
+            llm.interpret("hold")
+            if (warn := llm.gpu_warning()):
+                log.warning(warn)
+        threading.Thread(target=warm, daemon=True, name="wavelock-llm-warmup").start()
     factory = None
     if args.whisper != "none":
         names = list(gallery.people()) if gallery is not None else []

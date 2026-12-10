@@ -135,6 +135,8 @@ def main(argv: list[str] | None = None) -> int:
         t0 = time.monotonic()
         llm.interpret("hold")                                  # load the model before timing anything
         print(f"warm-up: {time.monotonic() - t0:.1f} s")
+        if (warn := llm.gpu_warning()):
+            print("WARNING: " + warn)
 
     def make():
         return VoiceController(llm=llm, names=lambda: ENROLLED, grammar=not args.llm_only)

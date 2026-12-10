@@ -97,6 +97,29 @@ class OllamaClient:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
         }
 
+    def gpu_share(self) -> float | None:
+        """Fraction of the loaded model that sits in GPU memory (Ollama /api/ps), None if unknown.
+        Below 1.0 Ollama splits it with the CPU and every answer takes seconds instead of ~0.3 s."""
+        import json
+        import urllib.request
+
+        try:
+            with urllib.request.urlopen(f"{self.host}/api/ps", timeout=3) as r:
+                models = json.loads(r.read()).get("models", [])
+        except Exception:  # noqa: BLE001 - informational only
+            return None
+        for m in models:
+            if m.get("name", "").startswith(self.model) or m.get("model", "").startswith(self.model):
+                return (m.get("size_vram") or 0) / m["size"] if m.get("size") else None
+        return None
+
+    def gpu_warning(self) -> str | None:
+        share = self.gpu_share()
+        if share is None or share >= 0.99:
+            return None
+        return (f"{self.model} is only {share:.0%} on the GPU (the rest on the CPU): answers will take "
+                f"seconds. Free GPU memory (nvidia-smi shows what uses it), then: ollama stop {self.model}")
+
     def interpret(self, text: str) -> dict | None:
         body = json.dumps(self.build_request(text)).encode()
         req = urllib.request.Request(f"{self.host}/api/chat", data=body,

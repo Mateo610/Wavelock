@@ -337,3 +337,19 @@ def test_guard_bare_stop_is_a_hold_and_orbit_gets_the_named_person():
     p, _ = check("orbit Andy", Parsed("orbit", target="pilot", dy=1.0), ["andy", "sam"])
     assert p.target == "andy"
     assert check("orbit Bob", Parsed("orbit", target="pilot", dy=1.0), ["andy"])[0] is None
+
+
+def test_ollama_gpu_warning(monkeypatch):
+    import io
+    import json
+    import urllib.request
+
+    def fake(vram):
+        body = json.dumps({"models": [{"name": "qwen2.5:7b-instruct", "size": 100, "size_vram": vram}]})
+        return lambda *a, **k: io.BytesIO(body.encode())
+
+    c = OllamaClient()
+    monkeypatch.setattr(urllib.request, "urlopen", fake(14))
+    assert c.gpu_share() == 0.14 and "only 14% on the GPU" in c.gpu_warning()
+    monkeypatch.setattr(urllib.request, "urlopen", fake(100))
+    assert c.gpu_warning() is None

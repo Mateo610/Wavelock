@@ -97,7 +97,7 @@ The LLM on its own is the reason the grammar goes first:
 - **As it flies (grammar first), 0 of the 50 replayed phrases are wrong.**
 - **Grammar now also covers** "a quarter turn to the left", "toward the ceiling", "hover near Matt", "find where Andy is" and "you can stop now". **The prompt** now says it can climb, says a bare "stop" is a hold, and says a reply describing a movement must use that movement's action.
 
-**2.2 s is slow for a 7B model on a 3090** (expect well under 0.5 s). Ollama is probably running it on the CPU: check `ollama ps` (the PROCESSOR column should say 100% GPU) and `nvidia-smi`. The grammar answers ~80% of phrases instantly either way.
+**Why 2.2 s:** `ollama ps` showed the model **86% on the CPU, 14% on the GPU**. The 3090's 24 GB was full: other llama.cpp servers held ~20 GB and a TTS server held 2.5 GB. A 7B model fully on the GPU answers in a fraction of a second. **For drone sessions, free about 8 GB** (the LLM ~5.4 GB, Whisper ~1 GB, Gazebo ~1 GB). `ground.app` and `ground.voice.evaluate` now print a warning when the model doesn't fit. The grammar answers ~80% of phrases instantly either way.
 
 ## Run voice
 
