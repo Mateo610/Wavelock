@@ -1,5 +1,10 @@
 # Frame changelog
 
+## v0.5.3 — real battery
+- The CAD still used a placeholder 3S 650 (75 × 18 × 20 mm, 55 g). It now uses the Tattu R-Line 3S 550 that was bought (69 × 19 × 22 mm, 46 g). The CG solve moves the battery 0.9 mm forward and its rear end from −33.0 to **−29.1 mm**, so the **battery pad stop moves 3.9 mm forward**. Reprint the three battery pads; nothing else changed.
+- Takeoff estimate 211.5 → **202.6 g**. Checks: all pass (taller battery clears the camera at 0/10/20°).
+- README: how to mount the ducts and battery.
+
 ## v0.5.2 — easier screw holes in the plate
 - **Holes were closing up on the flat side.** The plate prints top face down, so every hole starts in the first layer, where squish (elephant's foot) half-closes small holes.
 - **45° lead-in at the top face of every plate hole:** 0.6 mm on the clearance holes (motor, stack, camera, flow, motor centre) and 0.9 mm on the duct-tab pilot holes, since the duct screws go in from that side. Every hole now opens to a 3.6 mm cone at the face, easy to see and to start a screw in.

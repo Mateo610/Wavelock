@@ -1,5 +1,5 @@
 """
-Parametric 3" ducted indoor drone frame — v0.5.2
+Parametric 3" ducted indoor drone frame — v0.5.3
 Generates STL + STEP for every printed part, test coupons, an arm stiffness
 analysis and automatic fit/clearance checks.
 
@@ -15,7 +15,7 @@ import os
 
 import cadquery as cq
 
-VERSION = "0.5.2"
+VERSION = "0.5.3"
 
 # ----------------------------------------------------------------------------
 # PARAMETERS
@@ -98,8 +98,8 @@ PARAMS = {
     "flow_x": -19.0,           # mount center X (under rear of center body)
     "flow_base_t": 1.6,
 
-    # --- Battery (3S 650 XT30, approx) ---
-    "batt_l": 75.0, "batt_w": 18.0, "batt_h": 20.0, "batt_g": 55.0,   # MEASURE
+    # --- Battery: Tattu R-Line 3S 550 XT30 (catalogue size/weight) ---
+    "batt_l": 69.0, "batt_w": 19.0, "batt_h": 22.0, "batt_g": 46.0,   # v0.5.3: Tattu R-Line 3S 550 (catalogue); measure yours
     "batt_x": None,            # None = solve automatically for CG on the motor centroid
     "cg_tolerance_mm": 2.0,
     # electronics masses (g) for the CG model

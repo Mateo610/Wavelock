@@ -1,15 +1,15 @@
 {
-  "version": "0.5.2",
+  "version": "0.5.3",
   "cg": {
-    "battery_x_center_mm": 4.5,
-    "battery_rear_end_x_mm": -33.0,
+    "battery_x_center_mm": 5.4,
+    "battery_rear_end_x_mm": -29.1,
     "cg_mm": [
-      -0.0,
       0.0,
-      18.13
+      0.0,
+      17.42
     ],
-    "cg_height_above_plate_top_mm": 15.1,
-    "model_total_g": 209.7
+    "cg_height_above_plate_top_mm": 14.4,
+    "model_total_g": 200.7
   },
   "derived": {
     "duct_id": 79.5,
@@ -41,7 +41,7 @@
       "free_length_mm": 38.9
     },
     {
-      "variant": "v0.5.2 (3.0mm plate, 12.0mm arm, 3.0x8.0 rib)",
+      "variant": "v0.5.3 (3.0mm plate, 12.0mm arm, 3.0x8.0 rib)",
       "I_mm4": 590.6,
       "tip_deflection_mm_at_3N": 0.028,
       "first_bending_mode_hz": 440,
@@ -164,8 +164,8 @@
       "part": "battery_pad",
       "material": "TPU",
       "qty": 1,
-      "solid_volume_cm3": 1.42,
-      "est_weight_g_each": 1.7,
+      "solid_volume_cm3": 1.48,
+      "est_weight_g_each": 1.8,
       "mesh": {
         "checked": true,
         "watertight": true,
@@ -177,8 +177,8 @@
       "part": "battery_pad_stop_back2",
       "material": "TPU",
       "qty": 0,
-      "solid_volume_cm3": 1.43,
-      "est_weight_g_each": 1.7,
+      "solid_volume_cm3": 1.48,
+      "est_weight_g_each": 1.8,
       "mesh": {
         "checked": true,
         "watertight": true,
@@ -190,8 +190,8 @@
       "part": "battery_pad_stop_fwd2",
       "material": "TPU",
       "qty": 0,
-      "solid_volume_cm3": 1.43,
-      "est_weight_g_each": 1.7,
+      "solid_volume_cm3": 1.47,
+      "est_weight_g_each": 1.8,
       "mesh": {
         "checked": true,
         "watertight": true,
@@ -293,6 +293,6 @@
       }
     }
   ],
-  "est_printed_frame_g": 63.8,
-  "est_takeoff_weight_g": 211.5
+  "est_printed_frame_g": 63.9,
+  "est_takeoff_weight_g": 202.6
 }

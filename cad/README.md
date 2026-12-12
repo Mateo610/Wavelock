@@ -17,9 +17,9 @@ python cad/render.py          # → cad/out/preview_*.png
 | Arm tip deflection at 3 N | 0.03 mm (v0.1: 0.47 mm) |
 | Structure | Closed ring frame: perimeter bumper bars link neighboring spoke tabs |
 | Plate footprint | 193 × 193 mm (fits 256 × 256 bed) |
-| Est. printed frame | ~63.8 g (ducts 7.6 g each, were 10.0 g) |
-| Est. takeoff weight (3S 650) | **~211.5 g** (38 g under 250 g) |
-| Battery position (solved for CG) | center X = +4.5 mm; **rear end against the pad stop** (X = −33.0 mm) |
+| Est. printed frame | ~63.9 g (ducts 7.6 g each, were 10.0 g) |
+| Est. takeoff weight (Tattu 3S 550) | **~202.6 g** (47 g under 250 g; ~205 g with the slicer's 27 g plate) |
+| Battery position (solved for CG) | center X = +5.4 mm; **rear end against the pad stop** (X = −29.1 mm) |
 | CG | on the motor centroid (±0.0 mm), ~15 mm above plate top |
 | Fit checks | 14/14 pass (incl. bumper ↔ duct walls) — camera, nose, flow sensor height, board corners, duct gaps, rib vs screw heads, CG X/Y, battery vs props, battery vs camera at 0/10/20° |
 
@@ -66,6 +66,12 @@ python cad/render.py          # → cad/out/preview_*.png
 - **Wyvern antennas:** zip-tied to the rear slots, vertical-ish, spread apart.
 - **MTF-01 + LED:** wires up through the flow-mount wire hole and the plate wire slot to the FC.
 - **Re-run the script if you change the battery** (`batt_g`, `batt_l`): it re-solves the battery position and moves the stop.
+
+## Mounting the ducts and battery
+- **Ducts:** flat side of the plate up (ribs down). Motors go on first if you have them, so the motor wires can run through each duct's wire notch (the notch faces the centre). Set the duct on its motor with its 3 tabs over the 3 holes, then drive an **M2 × 6** (button or socket head) through each tab into the plate. The plate holes are 1.8 mm pilots: the screw cuts its own thread. Turn until the head seats, then stop; the duct is TPU, so over-tightening just squashes the tab. M2 × 8 also works.
+- **Battery pad:** sits on the top deck, ridges up, its two slots over the deck's two strap slots and the stop at the **rear** (away from the camera). The strap goes down through both slots of pad and deck, so it holds the pad too; no glue needed.
+- **Battery:** on the pad, leads to the rear, rear end pushed against the stop, strapped through the slots. Same position every flight = same balance.
+- **Balance check:** lift the drone on two fingertips under the motor centroid (the middle of the 4 motors). Level = keep that pad. Nose drops = use the `stop_fwd2` pad; tail drops = `stop_back2`.
 
 ## Hardware for assembly
 - **M2 × 6–8 mm** (motor screws come with the motors; check length on the coupon)
