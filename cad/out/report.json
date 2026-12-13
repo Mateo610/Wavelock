@@ -1,15 +1,15 @@
 {
-  "version": "0.5.3",
+  "version": "0.6",
   "cg": {
     "battery_x_center_mm": 5.4,
     "battery_rear_end_x_mm": -29.1,
     "cg_mm": [
       0.0,
       0.0,
-      17.42
+      17.55
     ],
-    "cg_height_above_plate_top_mm": 14.4,
-    "model_total_g": 200.7
+    "cg_height_above_plate_top_mm": 14.5,
+    "model_total_g": 196.6
   },
   "derived": {
     "duct_id": 79.5,
@@ -23,28 +23,28 @@
       "variant": "v0.1 (3.5mm plate, 10mm arm, no rib)",
       "I_mm4": 35.7,
       "tip_deflection_mm_at_3N": 0.47,
-      "first_bending_mode_hz": 109,
+      "first_bending_mode_hz": 113,
       "free_length_mm": 38.9
     },
     {
       "variant": "thicker plate only (4mm, 12mm arm)",
       "I_mm4": 64.0,
       "tip_deflection_mm_at_3N": 0.262,
-      "first_bending_mode_hz": 145,
+      "first_bending_mode_hz": 151,
       "free_length_mm": 38.9
     },
     {
       "variant": "v0.2-0.3 (4mm plate, 12mm arm, 3x8 rib)",
       "I_mm4": 768.0,
       "tip_deflection_mm_at_3N": 0.022,
-      "first_bending_mode_hz": 501,
+      "first_bending_mode_hz": 520,
       "free_length_mm": 38.9
     },
     {
-      "variant": "v0.5.3 (3.0mm plate, 12.0mm arm, 3.0x8.0 rib)",
+      "variant": "v0.6 (3.0mm plate, 12.0mm arm, 3.0x8.0 rib)",
       "I_mm4": 590.6,
       "tip_deflection_mm_at_3N": 0.028,
-      "first_bending_mode_hz": 440,
+      "first_bending_mode_hz": 457,
       "free_length_mm": 38.9
     }
   ],
@@ -82,6 +82,16 @@
     {
       "check": "bumper bar \u2194 duct walls",
       "margin_mm": 4.59,
+      "pass": true
+    },
+    {
+      "check": "motor slot \u2194 centre hole web",
+      "margin_mm": 0.8,
+      "pass": true
+    },
+    {
+      "check": "motor screw head inside pad edge (at slot end)",
+      "margin_mm": 1.6,
       "pass": true
     },
     {
@@ -125,8 +135,8 @@
       "part": "main_plate",
       "material": "PETG-CF",
       "qty": 1,
-      "solid_volume_cm3": 28.79,
-      "est_weight_g_each": 24.3,
+      "solid_volume_cm3": 28.67,
+      "est_weight_g_each": 24.2,
       "mesh": {
         "checked": true,
         "watertight": true,
@@ -270,7 +280,7 @@
       "part": "coupon_arm",
       "material": "PETG-CF",
       "qty": 0,
-      "solid_volume_cm3": 2.05,
+      "solid_volume_cm3": 2.0,
       "est_weight_g_each": 1.7,
       "mesh": {
         "checked": true,
@@ -293,6 +303,6 @@
       }
     }
   ],
-  "est_printed_frame_g": 63.9,
-  "est_takeoff_weight_g": 202.6
+  "est_printed_frame_g": 63.8,
+  "est_takeoff_weight_g": 198.5
 }

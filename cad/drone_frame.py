@@ -1,5 +1,5 @@
 """
-Parametric 3" ducted indoor drone frame — v0.5.3
+Parametric 3" ducted indoor drone frame — v0.6
 Generates STL + STEP for every printed part, test coupons, an arm stiffness
 analysis and automatic fit/clearance checks.
 
@@ -15,7 +15,7 @@ import os
 
 import cadquery as cq
 
-VERSION = "0.5.3"
+VERSION = "0.6"
 
 # ----------------------------------------------------------------------------
 # PARAMETERS
@@ -40,11 +40,13 @@ PARAMS = {
     "tie_notch_r": 46.0,       # radius (from center) of zip-tie notches on arm edges
     "xt30_w": 10.5, "xt30_h": 5.5,   # MEASURE XT30 body (lead notch in deck rear)
 
-    # --- Motors (T-Motor F1404) ---
-    "motor_pattern": 9.0,      # MEASURE (9x9 typical for 1404)
-    "motor_center_hole": 5.5,
+    # --- Motors (Lumenier ZIP V2 1404 4600KV) ---
+    # v0.6: the ZIP V2 1404's "9x9" holes are ~9-10 mm apart ACROSS the motor (corner to corner), not on a
+    # 9 mm square (which put them ~1.9 mm too far out). Each hole is now a radial slot covering both.
+    "motor_slot_r": (4.3, 6.4),   # slot centre runs from this radius to this one (opposite holes 8.6-12.8 mm)
+    "motor_center_hole": 4.6,     # was 5.5 (shaft 1.5 mm + clip still clear); leaves a solid web between the slots and the centre hole
     "motor_pad_d": 20.0,
-    "motor_d": 17.9, "motor_h": 16.6, "motor_g": 9.3, "prop_g": 3.0,
+    "motor_d": 17.9, "motor_h": 16.6, "motor_g": 8.3, "prop_g": 3.0,
 
     # --- Stack (MicoAir743v2-AIO + Wyvern Link) ---
     "board_w": 36.0,
@@ -166,6 +168,19 @@ def bumper_bars():
     return bars
 
 
+def motor_mount_cut(t):
+    """Centre hole + 4 radial M2 slots at 45° to the arm (local frame, motor at the origin, arm along +X)."""
+    w = P["plate_m2_clear"]
+    r0, r1 = P["motor_slot_r"]
+    cut = cq.Workplane("XY").circle(P["motor_center_hole"] / 2).extrude(t)
+    for k in range(4):
+        a = 45 + 90 * k
+        slot = (cq.Workplane("XY").center((r0 + r1) / 2, 0).slot2D(r1 - r0 + w, w).extrude(t)
+                .rotate((0, 0, 0), (0, 0, 1), a))
+        cut = cut.union(slot)
+    return cut
+
+
 def _lead_in(x, y, z_top, d, ch):
     """45° countersink cone at a hole's top-face end: d at depth ch below z_top, d + 2*ch at the face."""
     extra = 0.2                                  # poke out past the face: no coincident surfaces
@@ -215,18 +230,13 @@ def main_plate():
         body = body.union(bar)
 
     zlo, depth = -P["rib_h"], P["rib_h"] + t
-    pts_motor, pts_tab = [], []
-    h = P["motor_pattern"] / 2
+    pts_tab = []
     for ang in MOTOR_ANGLES:
         mx, my = polar(r, ang)
-        body = body.cut(cq.Workplane("XY").center(mx, my).circle(P["motor_center_hole"] / 2).extrude(t))
-        a = math.radians(ang)
-        for dx, dy in [(h, h), (h, -h), (-h, h), (-h, -h)]:
-            pts_motor.append((mx + dx * math.cos(a) - dy * math.sin(a), my + dx * math.sin(a) + dy * math.cos(a)))
+        body = body.cut(motor_mount_cut(t).rotate((0, 0, 0), (0, 0, 1), ang).translate((mx, my, 0)))
         for s in SPOKE_ANGLES:
             ex, ey = polar(P["tab_hole_r"], ang + s)
             pts_tab.append((mx + ex, my + ey))
-    body = body.cut(cq.Workplane("XY").pushPoints(pts_motor).circle(P["plate_m2_clear"] / 2).extrude(t))
     body = body.cut(cq.Workplane("XY", origin=(0, 0, zlo)).pushPoints(pts_tab)
                     .circle(P["m2_tap"] / 2).extrude(depth))
 
@@ -238,13 +248,10 @@ def main_plate():
     # small holes ("they barely show on the flat side"). A 45° lead-in cone at the top face fixes that
     # and gives the screw a start.
     c, ct = P["hole_chamfer"], P["tap_chamfer"]
-    for pts, d, ch in ((pts_motor + stack_pts() + cam + flow, P["plate_m2_clear"], c),
-                       (pts_tab, P["m2_tap"], ct)):
+    # (not on the motor slots: the motor seats on that face and its screws come from below)
+    for pts, d, ch in ((stack_pts() + cam + flow, P["plate_m2_clear"], c), (pts_tab, P["m2_tap"], ct)):
         for (x, y) in pts:
             body = body.cut(_lead_in(x, y, t, d, ch))
-    for ang in MOTOR_ANGLES:
-        mx, my = polar(r, ang)
-        body = body.cut(_lead_in(mx, my, t, P["motor_center_hole"], c))
     body = body.cut(cq.Workplane("XY").rect(10, 6).extrude(t))                 # wire pass-through
     # lightening windows in the center body (between stack holes, clear of the flow screws)
     for (wx, wy) in [(0, 9.5), (0, -9.5)]:
@@ -437,10 +444,7 @@ def coupon_arm():
     rib = (cq.Workplane("XZ").polyline([(-30, 0), (-11, 0), (-11 - rh * 0.8, -rh), (-30, -rh)])
            .close().extrude(P["rib_w"] / 2, both=True))
     c = pad.union(arm).union(rib)
-    c = c.cut(cq.Workplane("XY").circle(P["motor_center_hole"] / 2).extrude(t))
-    h = P["motor_pattern"] / 2
-    return c.cut(cq.Workplane("XY").pushPoints([(h, h), (h, -h), (-h, h), (-h, -h)])
-                 .circle(P["m2_clear"] / 2).extrude(t))
+    return c.cut(motor_mount_cut(t))
 
 
 def coupon_duct_ring():
@@ -521,6 +525,13 @@ def checks():
                 for m_ in (a, b):
                     worst = min(worst, circle_clear(px, py, *polar(r, m_), P["duct_od"] / 2))
         out.append(("bumper bar ↔ duct walls", round(worst, 2), worst >= 0.5))
+    # 6b. motor slots: solid web to the centre hole, room for the screw heads under the pad
+    r0, r1 = P["motor_slot_r"]
+    web = r0 - P["plate_m2_clear"] / 2 - P["motor_center_hole"] / 2
+    out.append(("motor slot ↔ centre hole web", round(web, 2), web >= 0.75))
+    head_out = r1 + P["screw_head_d"] / 2 - P["motor_pad_d"] / 2
+    out.append(("motor screw head inside pad edge (at slot end)", round(-head_out, 2), head_out <= 0.5))
+
     # 7. rib starts clear of stack screw heads
     s_r = P["stack_pattern"] / 2 * math.sqrt(2) + P["screw_head_d"] / 2
     out.append(("rib start ↔ stack screw heads", round(P["rib_start"] - s_r, 2), P["rib_start"] - s_r >= 0.5))

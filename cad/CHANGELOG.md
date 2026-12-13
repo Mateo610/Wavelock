@@ -1,5 +1,13 @@
 # Frame changelog
 
+## v0.6 — motor slots (the motors didn't fit)
+- **Fixed: motor screw holes were ~1.9 mm too far out.** The ZIP V2 1404's "9×9 mm" pattern is ~9–10 mm *across the motor* (hole to opposite hole); v0.5 put the holes on the corners of a 9 mm square (12.7 mm across). Each hole is now a **radial M2 slot** (2.4 mm wide) running from 4.3 to 6.4 mm off the motor centre, so it takes holes anywhere from 8.6 to 12.8 mm apart.
+- Motor centre hole 5.5 → 4.6 mm, leaving a 0.8 mm web between it and the slots (shaft 1.5 mm + clip still clear). No lead-in chamfer on the motor slots: the motor seats on that face.
+- New checks: slot ↔ centre hole web, screw head inside the pad edge.
+- Motor weight from the real part (8.3 g, Lumenier ZIP V2 1404 4600KV). Takeoff estimate **198.5 g**.
+- `coupon_arm.stl` has the same slots: print it first (a few minutes) and screw a motor to it before the full plate.
+- Changed: `main_plate.stl`, `coupon_arm.stl`. Ducts, deck, pads and mounts are byte-identical to v0.5.3.
+
 ## v0.5.3 — real battery
 - The CAD still used a placeholder 3S 650 (75 × 18 × 20 mm, 55 g). It now uses the Tattu R-Line 3S 550 that was bought (69 × 19 × 22 mm, 46 g). The CG solve moves the battery 0.9 mm forward and its rear end from −33.0 to **−29.1 mm**, so the **battery pad stop moves 3.9 mm forward**. Reprint the three battery pads; nothing else changed.
 - Takeoff estimate 211.5 → **202.6 g**. Checks: all pass (taller battery clears the camera at 0/10/20°).
