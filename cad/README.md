@@ -1,4 +1,4 @@
-# Frame CAD — v0.5.2 (parametric, CadQuery)
+# Frame CAD — v0.6 (parametric, CadQuery)
 
 All parts come from `drone_frame.py`. **Change numbers in `PARAMS`, rerun, reprint.** Never hand-edit the STLs.
 
@@ -8,7 +8,7 @@ python cad/drone_frame.py     # → cad/out/*.stl, *.step, report.json
 python cad/render.py          # → cad/out/preview_*.png
 ```
 
-## Key numbers (v0.5.2) — all from `out/report.json`
+## Key numbers (v0.6) — all from `out/report.json`
 | Item | Value |
 |---|---|
 | Duct inner diameter / wall | 79.5 mm / 1.2 mm base band, 0.8 mm wall, hollow 3.2 mm lip |
@@ -18,7 +18,7 @@ python cad/render.py          # → cad/out/preview_*.png
 | Structure | Closed ring frame: perimeter bumper bars link neighboring spoke tabs |
 | Plate footprint | 193 × 193 mm (fits 256 × 256 bed) |
 | Est. printed frame | ~63.9 g (ducts 7.6 g each, were 10.0 g) |
-| Est. takeoff weight (Tattu 3S 550) | **~202.6 g** (47 g under 250 g; ~205 g with the slicer's 27 g plate) |
+| Est. takeoff weight (Tattu 3S 550) | **~198.5 g** (51 g under 250 g; ~201 g with the slicer's 27 g plate) |
 | Battery position (solved for CG) | center X = +5.4 mm; **rear end against the pad stop** (X = −29.1 mm) |
 | CG | on the motor centroid (±0.0 mm), ~15 mm above plate top |
 | Fit checks | 14/14 pass (incl. bumper ↔ duct walls) — camera, nose, flow sensor height, board corners, duct gaps, rib vs screw heads, CG X/Y, battery vs props, battery vs camera at 0/10/20° |
@@ -83,7 +83,8 @@ python cad/render.py          # → cad/out/preview_*.png
 - Zip ties for the antennas (top deck rear slots)
 
 ## MEASURE list (update PARAMS when parts arrive)
-- [ ] Motor bolt pattern (`motor_pattern`), motor height incl. prop hub → `duct_h` (prop plane should sit ~mid-duct or a bit above)
+- [x] Motor bolt pattern: ~9–10 mm across → radial slots (v0.6)
+- [ ] Plate top → prop blade height, in mm → `duct_h` (first rough check: ~1 inch from the plate underside, lines up with the printed duct)
 - [ ] Real stack height FC + grommets + Wyvern Link → `stack_h`
 - [ ] MTF-01 body L × W × H (`mtf_l`, `mtf_w`, `mtf_h`) — placeholders now
 - [ ] Wyvern camera width (14 mm nano vs 19 mm M12) → `cam_w`
