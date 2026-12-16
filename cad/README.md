@@ -1,4 +1,4 @@
-# Frame CAD — v0.6 (parametric, CadQuery)
+# Frame CAD — v0.6.1 (parametric, CadQuery)
 
 All parts come from `drone_frame.py`. **Change numbers in `PARAMS`, rerun, reprint.** Never hand-edit the STLs.
 
@@ -8,7 +8,7 @@ python cad/drone_frame.py     # → cad/out/*.stl, *.step, report.json
 python cad/render.py          # → cad/out/preview_*.png
 ```
 
-## Key numbers (v0.6) — all from `out/report.json`
+## Key numbers (v0.6.1) — all from `out/report.json`
 | Item | Value |
 |---|---|
 | Duct inner diameter / wall | 79.5 mm / 1.2 mm base band, 0.8 mm wall, hollow 3.2 mm lip |

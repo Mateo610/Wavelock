@@ -1,5 +1,5 @@
 """
-Parametric 3" ducted indoor drone frame — v0.6
+Parametric 3" ducted indoor drone frame — v0.6.1
 Generates STL + STEP for every printed part, test coupons, an arm stiffness
 analysis and automatic fit/clearance checks.
 
@@ -15,7 +15,7 @@ import os
 
 import cadquery as cq
 
-VERSION = "0.6"
+VERSION = "0.6.1"
 
 # ----------------------------------------------------------------------------
 # PARAMETERS
@@ -68,7 +68,9 @@ PARAMS = {
     "arm_root_w": 18.0,        # width at center body (tapered arm)
     "rib_w": 3.0,              # bottom rib under each arm (I/T-section)
     "rib_h": 8.0,              # rib depth below plate; doubles as landing skids
-    "rib_start": 22.0,         # radius where rib starts (clears stack screw heads)
+    "nut_af": 4.2,             # v0.6.1: M2 hex nut pocket under each duct-tab hole (nut 4.0 across flats + 0.2)
+    "nut_pocket_h": 1.4,       # pocket depth into the plate underside (nut is 1.6 thick)
+    "rib_start": 29.0,         # v0.6.1: was 22; starts past the inner duct nut (still inside the centre body)         # radius where rib starts (clears stack screw heads)
     "spoke_w": 7.0,            # v0.1: 6
     "spoke_pad_d": 7.5,
     "clearance": 3.0,
@@ -237,8 +239,12 @@ def main_plate():
         for s in SPOKE_ANGLES:
             ex, ey = polar(P["tab_hole_r"], ang + s)
             pts_tab.append((mx + ex, my + ey))
-    body = body.cut(cq.Workplane("XY", origin=(0, 0, zlo)).pushPoints(pts_tab)
-                    .circle(P["m2_tap"] / 2).extrude(depth))
+    # v0.6.1: duct screws no longer self-tap (1.8 mm pilots in PETG-CF were too tight to drive).
+    # Clearance hole + a hex pocket underneath that holds an M2 nut.
+    body = body.cut(cq.Workplane("XY").pushPoints(pts_tab).circle(P["plate_m2_clear"] / 2).extrude(t))
+    nut_d = P["nut_af"] / math.cos(math.radians(30))
+    body = body.cut(cq.Workplane("XY", origin=(0, 0, -0.2)).pushPoints(pts_tab)
+                    .polygon(6, nut_d).extrude(P["nut_pocket_h"] + 0.2))
 
     cam = [(P["cam_x"], 6), (P["cam_x"], -6)]
     flow = [(P["flow_x"], 9), (P["flow_x"], -9)]
@@ -249,7 +255,7 @@ def main_plate():
     # and gives the screw a start.
     c, ct = P["hole_chamfer"], P["tap_chamfer"]
     # (not on the motor slots: the motor seats on that face and its screws come from below)
-    for pts, d, ch in ((stack_pts() + cam + flow, P["plate_m2_clear"], c), (pts_tab, P["m2_tap"], ct)):
+    for pts, d, ch in ((stack_pts() + cam + flow, P["plate_m2_clear"], c), (pts_tab, P["plate_m2_clear"], ct)):
         for (x, y) in pts:
             body = body.cut(_lead_in(x, y, t, d, ch))
     body = body.cut(cq.Workplane("XY").rect(10, 6).extrude(t))                 # wire pass-through
@@ -525,6 +531,16 @@ def checks():
                 for m_ in (a, b):
                     worst = min(worst, circle_clear(px, py, *polar(r, m_), P["duct_od"] / 2))
         out.append(("bumper bar ↔ duct walls", round(worst, 2), worst >= 0.5))
+    # 6a. duct nut pockets: wall to the spoke pad edge, rib starts past the inner nut
+    nut_d = P["nut_af"] / math.cos(math.radians(30))
+    wall = P["spoke_pad_d"] / 2 - nut_d / 2
+    out.append(("duct nut pocket ↔ spoke pad edge", round(wall, 2), wall >= 1.0))
+    inner_r = P["r_motor"] - P["tab_hole_r"]
+    gap = P["rib_start"] - (inner_r + nut_d / 2)
+    out.append(("inner duct nut ↔ rib start", round(gap, 2), gap >= 0.5))
+    under = P["plate_t"] - P["nut_pocket_h"]
+    out.append(("plate left above duct nut", round(under - 1.4, 2), under >= 1.4))
+
     # 6b. motor slots: solid web to the centre hole, room for the screw heads under the pad
     r0, r1 = P["motor_slot_r"]
     web = r0 - P["plate_m2_clear"] / 2 - P["motor_center_hole"] / 2

@@ -1,5 +1,11 @@
 # Frame changelog
 
+## v0.6.1 — duct screws use nuts
+- **Duct screws couldn't be driven**: self-tapping M2 into 1.8 mm pilots in PETG-CF was too tight. Each duct-tab hole is now a 2.4 mm clearance hole with a **hex pocket on the underside that holds an M2 nut** (4.2 mm across flats, 1.4 mm deep; 1.6 mm of plate left above it). Screw from the top through the duct tab into the nut: M2 × 6 (or × 8).
+- Rib start 22 → 29 mm so the inner duct nut can go in from below. That stretch is inside the centre body, so arm stiffness is unchanged (457 Hz first mode).
+- New checks: nut pocket wall, inner nut ↔ rib start, plate left above the nut.
+- Not final yet: the MTF-01 flow sensor is 14.5 mm tall per spec, not the 4.5 mm placeholder, so its mount moves in the next revision.
+
 ## v0.6 — motor slots (the motors didn't fit)
 - **Fixed: motor screw holes were ~1.9 mm too far out.** The ZIP V2 1404's "9×9 mm" pattern is ~9–10 mm *across the motor* (hole to opposite hole); v0.5 put the holes on the corners of a 9 mm square (12.7 mm across). Each hole is now a **radial M2 slot** (2.4 mm wide) running from 4.3 to 6.4 mm off the motor centre, so it takes holes anywhere from 8.6 to 12.8 mm apart.
 - Motor centre hole 5.5 → 4.6 mm, leaving a 0.8 mm web between it and the slots (shaft 1.5 mm + clip still clear). No lead-in chamfer on the motor slots: the motor seats on that face.
