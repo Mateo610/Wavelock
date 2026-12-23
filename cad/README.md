@@ -1,4 +1,4 @@
-# Frame CAD — v0.7 (parametric, CadQuery)
+# Frame CAD — v0.7.1 (parametric, CadQuery)
 
 All parts come from `drone_frame.py`. **Change numbers in `PARAMS`, rerun, reprint.** Never hand-edit the STLs.
 
@@ -8,7 +8,7 @@ python cad/drone_frame.py     # → cad/out/*.stl, *.step, report.json
 python cad/render.py          # → cad/out/preview_*.png
 ```
 
-## Key numbers (v0.7) — all from `out/report.json`
+## Key numbers (v0.7.1) — all from `out/report.json`
 | Item | Value |
 |---|---|
 | Duct inner diameter / wall | 79.5 mm / 1.2 mm base band, 0.8 mm wall, hollow 3.2 mm lip |
@@ -17,8 +17,8 @@ python cad/render.py          # → cad/out/preview_*.png
 | Arm tip deflection at 3 N | 0.03 mm (v0.1: 0.47 mm) |
 | Structure | Closed ring frame: perimeter bumper bars link neighboring spoke tabs |
 | Plate footprint | 193 × 193 mm (fits 256 × 256 bed) |
-| Est. printed frame | ~62.5 g (ducts 7.6 g, front ducts 7.3 g) |
-| Est. takeoff weight (Tattu 3S 550) | **~197 g** (53 g under 250 g; the slicer runs a few g heavier than this estimate) |
+| Est. printed frame | ~60.1 g (ducts 7.6 g, front ducts 7.3 g) |
+| Est. takeoff weight (Tattu 3S 550) | **~195 g** (55 g under 250 g; the slicer runs a few g heavier than this estimate) |
 | Battery position (solved for CG) | center X = +2.7 mm; **rear end against the pad stop** (X = −29.3 mm) |
 | CG | on the motor centroid (±0.0 mm), ~15 mm above plate top |
 | Fit checks | 14/14 pass (incl. bumper ↔ duct walls) — camera, nose, flow sensor height, board corners, duct gaps, rib vs screw heads, CG X/Y, battery vs props, battery vs camera at 0/10/20° |
@@ -74,19 +74,21 @@ python cad/render.py          # → cad/out/preview_*.png
 - **Balance check:** lift the drone on two fingertips under the motor centroid (the middle of the 4 motors). Level = keep that pad. Nose drops = use the `stop_fwd2` pad; tail drops = `stop_back2`.
 
 ## Hardware for assembly
-- **M2 × 6–8 mm** (motor screws come with the motors; check length on the coupon)
-- **M2 × 6 mm** for the duct tabs (12 total, self-tap into the plate spoke ends)
-- **M2 standoffs/long screws** for the 25.5 stack (FC → spacer → Wyvern Link → top deck), height = `stack_h` (22 mm placeholder, **measure** the real stack)
-- **M2 rubber grommets** for the FC (vibration isolation)
-- M2 × 6 for camera mount (2) and flow mount (2)
+- **Motors:** the short M2 screws that come with them (must not reach the windings)
+- **Ducts:** 12 × M2 × 6 (or × 8) from the top through the tab, into an M2 nut in the pocket under the plate
+- **MTF-01:** 4 × M2 × 8 from the top through the board, a nylon nut on each as a spacer, into a nut in the pocket under the plate. Lenses down through the window, plug up
+- **Stack (25.5 mm, from the Lystaii nylon kit):** M2 × 6 from under the plate into **10 mm** M-F standoffs → FC on its grommets → **6 mm** M-F → WiFiLink → about **16 mm** to the deck (15 mm + a nylon nut, or 10 + 6), leaving ~3 mm of air above the fan; nylon nuts on top. Deck lands ~35 mm above the plate top
+- **M2 rubber grommets** for the FC (came with it)
+- M2 × 6 for the camera mount (2)
 - Battery strap 10–15 mm wide × 150–200 mm, anti-slip pad on top deck
 - Zip ties for the antennas (top deck rear slots)
 
 ## MEASURE list (update PARAMS when parts arrive)
 - [x] Motor bolt pattern: ~9–10 mm across → radial slots (v0.6)
 - [x] Plate top → prop top 19 mm: inside the 22 mm duct, `duct_h` stays
-- [x] FC 7.6 mm over parts, WiFiLink 2 16.5 mm → `stack_h` 27.5 (v0.7)
-- [x] MTF-01 29.3 × 17 × 14.1 (v0.7). Still to confirm: where its 4 holes sit (side photo) for the cradle
+- [x] FC 7.6 mm over parts, WiFiLink 2 16.5 mm → FC on 10 mm standoffs, deck 35 mm up (v0.7.1)
+- [x] MTF-01: bare board, lenses 9.5 down, plug 3.4 up, holes through the board → bolts on the plate top (v0.7.1)
+- [ ] M2 nut across flats (pockets are 4.2 mm for a 4.0 mm nut)
 - [x] Camera 19.2 mm (v0.7)
 - [ ] Camera body depth (back to front of the square body) → `cam_depth` (17 assumed; ≤ ~17.5 fits)
 - [ ] LED strip size (`led_l`, `led_w`)

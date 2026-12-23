@@ -1,15 +1,15 @@
 {
-  "version": "0.7",
+  "version": "0.7.1",
   "cg": {
     "battery_x_center_mm": 2.7,
     "battery_rear_end_x_mm": -29.3,
     "cg_mm": [
-      -0.01,
+      0.01,
       -0.0,
-      19.42
+      22.87
     ],
-    "cg_height_above_plate_top_mm": 16.4,
-    "model_total_g": 197.6
+    "cg_height_above_plate_top_mm": 19.9,
+    "model_total_g": 195.2
   },
   "derived": {
     "duct_id": 79.5,
@@ -35,16 +35,16 @@
     },
     {
       "variant": "v0.2-0.3 (4mm plate, 12mm arm, 3x8 rib)",
-      "I_mm4": 2167.9,
-      "tip_deflection_mm_at_3N": 0.008,
-      "first_bending_mode_hz": 869,
+      "I_mm4": 768.0,
+      "tip_deflection_mm_at_3N": 0.022,
+      "first_bending_mode_hz": 520,
       "free_length_mm": 38.9
     },
     {
-      "variant": "v0.7 (3.0mm plate, 12.0mm arm, 3.0x13.0 rib)",
-      "I_mm4": 1774.3,
-      "tip_deflection_mm_at_3N": 0.009,
-      "first_bending_mode_hz": 789,
+      "variant": "v0.7.1 (3.0mm plate, 12.0mm arm, 3.0x8.0 rib)",
+      "I_mm4": 590.6,
+      "tip_deflection_mm_at_3N": 0.028,
+      "first_bending_mode_hz": 457,
       "free_length_mm": 38.9
     }
   ],
@@ -100,23 +100,33 @@
       "pass": true
     },
     {
-      "check": "flow cradle bottom above skid bottom",
-      "margin_mm": 1.3,
+      "check": "MTF-01 lenses above skid bottom",
+      "margin_mm": 3.1,
       "pass": true
     },
     {
-      "check": "MTF-01 top \u2194 FC underside parts",
-      "margin_mm": 0.6,
+      "check": "MTF-01 plug \u2194 FC underside parts",
+      "margin_mm": 0.9,
       "pass": true
     },
     {
-      "check": "sensor window \u2194 stack hole (plate web)",
-      "margin_mm": 1.85,
+      "check": "MTF-01 board \u2194 FC standoffs (Y)",
+      "margin_mm": 1.95,
       "pass": true
     },
     {
-      "check": "FC + WiFiLink fit under the deck",
-      "margin_mm": 0.8,
+      "check": "sensor window \u2194 MTF-01 screw holes (web)",
+      "margin_mm": 0.85,
+      "pass": true
+    },
+    {
+      "check": "MTF-01 nut pocket \u2194 stack hole",
+      "margin_mm": 3.15,
+      "pass": true
+    },
+    {
+      "check": "FC + WiFiLink + fan gap fit under the deck",
+      "margin_mm": 0.0,
       "pass": true
     },
     {
@@ -176,22 +186,22 @@
     },
     {
       "check": "battery \u2194 props (planar, else vertical gap)",
-      "margin_mm": 9.5,
+      "margin_mm": 17.0,
       "pass": true
     },
     {
       "check": "battery \u2194 camera top (0\u00b0 mount)",
-      "margin_mm": 6.5,
+      "margin_mm": 14.0,
       "pass": true
     },
     {
       "check": "battery \u2194 camera top (10\u00b0 mount)",
-      "margin_mm": 3.92,
+      "margin_mm": 11.42,
       "pass": true
     },
     {
       "check": "battery \u2194 camera top (20\u00b0 mount)",
-      "margin_mm": 1.61,
+      "margin_mm": 9.11,
       "pass": true
     }
   ],
@@ -200,8 +210,8 @@
       "part": "main_plate",
       "material": "PETG-CF",
       "qty": 1,
-      "solid_volume_cm3": 27.44,
-      "est_weight_g_each": 23.2,
+      "solid_volume_cm3": 27.66,
+      "est_weight_g_each": 23.4,
       "mesh": {
         "checked": true,
         "watertight": true,
@@ -288,19 +298,6 @@
       }
     },
     {
-      "part": "flow_mount",
-      "material": "TPU",
-      "qty": 1,
-      "solid_volume_cm3": 2.12,
-      "est_weight_g_each": 2.6,
-      "mesh": {
-        "checked": true,
-        "watertight": true,
-        "non_manifold_edges": 0,
-        "shells": 1
-      }
-    },
-    {
       "part": "camera_mount_tilt00",
       "material": "TPU",
       "qty": 0,
@@ -358,8 +355,8 @@
       "part": "coupon_arm",
       "material": "PETG-CF",
       "qty": 0,
-      "solid_volume_cm3": 2.16,
-      "est_weight_g_each": 1.8,
+      "solid_volume_cm3": 2.0,
+      "est_weight_g_each": 1.7,
       "mesh": {
         "checked": true,
         "watertight": true,
@@ -381,6 +378,6 @@
       }
     }
   ],
-  "est_printed_frame_g": 62.5,
-  "est_takeoff_weight_g": 197.2
+  "est_printed_frame_g": 60.1,
+  "est_takeoff_weight_g": 194.8
 }

@@ -1,5 +1,12 @@
 # Frame changelog
 
+## v0.7.1 — MTF-01 bolts on top (from the photos), ribs back to 8 mm
+- The MTF-01 turned out to be a bare 29.3 × 17 board: lens barrels ~9.5 mm below it, plug ~3.4 mm above, holes through the board. So it now **bolts flat on the plate top** (lenses down through a 19 × 10 window), on four M2 screws with a nylon nut on each as a 1.6 mm spacer, into hex nut pockets under the plate. The TPU cradle is gone.
+- **Ribs back to 8 mm** (lenses 3.1 mm above the skid bottom). Arm stiffness back to 457 Hz.
+- **FC on 10 mm standoffs** (+ grommet = 10.5 mm) so its underside parts clear the sensor's plug (0.9 mm). The board sits 1.95 mm inside the FC standoffs.
+- **Deck at 35 mm** above the plate top: FC + WiFiLink (16.5) + a 3 mm gap so the fan can breathe from the sides.
+- Takeoff estimate 194.8 g. All checks pass; every STL clean.
+
 ## v0.7 — built around the measured parts (MicoAir FC, MTF-01, WiFiLink 2, battery, camera)
 - **MTF-01 flow sensor moves to the centre.** It's 29.3 × 17 × 14.1 mm, not the 4.5 mm-tall placeholder, so hung under the rear it would have hit the floor. It now drops through a window in the plate under the FC (top 1 mm above the plate, 0.6 mm under the FC's lowest parts) and sits in a **new TPU cradle** clamped by the four stack screws. No extra plate holes; the cradle can be reprinted to fit.
 - **Ribs 8 → 13 mm** so the sensor (and cradle floor) clear the floor: lens ~3 mm up, cradle 1.3 mm above the skid bottom. Arms get stiffer too (first bending mode 457 → 789 Hz).
