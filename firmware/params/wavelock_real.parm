@@ -98,5 +98,7 @@ ATC_ANGLE_MAX 20            # deg
 
 # ---------------------------------------------------------------- NOT set here on purpose
 # FLOW_POS_X/Y/Z, RNGFND1_POS_X/Y/Z: sensor offsets from the CG, measured on the built frame (BENCH)
+#   CAD v0.7 estimate: MTF-01 at the centre under the FC, X -0.001, Y 0, Z +0.030 m (30 mm below the CG)
+#   RNGFND1_GNDCLR: CAD puts the lens ~3 mm above the skid bottom; the MTF-01 reads >= 0.02 m there
 # Rate PIDs: start from defaults; tune after the first stable hovers (QuikTune / Autotune in a big room)
 # Downward LED: v1 is wired always-on, no parameter needed

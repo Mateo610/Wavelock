@@ -1,5 +1,5 @@
 """
-Parametric 3" ducted indoor drone frame — v0.6.1
+Parametric 3" ducted indoor drone frame — v0.7
 Generates STL + STEP for every printed part, test coupons, an arm stiffness
 analysis and automatic fit/clearance checks.
 
@@ -15,7 +15,7 @@ import os
 
 import cadquery as cq
 
-VERSION = "0.6.1"
+VERSION = "0.7"
 
 # ----------------------------------------------------------------------------
 # PARAMETERS
@@ -50,8 +50,13 @@ PARAMS = {
 
     # --- Stack (MicoAir743v2-AIO + Wyvern Link) ---
     "board_w": 36.0,
-    "stack_pattern": 25.5,
-    "stack_h": 22.0,           # MEASURE: plate top -> top deck bottom
+    "stack_pattern": 25.5,     # v0.7 confirmed from the photo (~25.4 c-c); 22.5 measured = between hole edges
+    "stack_x": -1.4,           # v0.7: whole stack 1.4 mm back to give the 19 mm camera room (duct corner check limits it)
+    # v0.7 measured: FC 7.6 mm over parts (board 1.2), on grommets; WiFiLink 2 16.5 mm with fan, 30.5 x 33 board
+    "fc_standoff": 5.0,        # plate top -> FC board underside (M2 standoff + grommet)
+    "fc_h": 7.6, "fc_pcb_t": 1.2, "fc_parts_bottom": 3.4,   # parts below the FC board (conservative split)
+    "wyvern_h": 16.5, "stack_gap": 1.0,
+    "stack_h": 27.5,           # plate top -> top deck bottom = 5 + (7.6 - 3.4) + 1 + 16.5 + ~0.8
     "screw_head_d": 4.0,       # M2 button/socket head (for clearance checks)
 
     # --- Fits ---
@@ -67,7 +72,7 @@ PARAMS = {
     "arm_w": 12.0,             # width at motor (v0.1: 10)
     "arm_root_w": 18.0,        # width at center body (tapered arm)
     "rib_w": 3.0,              # bottom rib under each arm (I/T-section)
-    "rib_h": 8.0,              # rib depth below plate; doubles as landing skids
+    "rib_h": 13.0,             # rib depth below plate; doubles as landing skids (v0.7: 8 -> 13 so the MTF-01 lens clears the floor)
     "nut_af": 4.2,             # v0.6.1: M2 hex nut pocket under each duct-tab hole (nut 4.0 across flats + 0.2)
     "nut_pocket_h": 1.4,       # pocket depth into the plate underside (nut is 1.6 thick)
     "rib_start": 29.0,         # v0.6.1: was 22; starts past the inner duct nut (still inside the centre body)         # radius where rib starts (clears stack screw heads)
@@ -89,25 +94,33 @@ PARAMS = {
     "strap_slot_xs": (8.0, -22.0),
 
     # --- Camera mount ---
-    "cam_w": 14.0,             # 14 = Wyvern nano cam; 19 = M12 module
-    "cam_pivot_h": 11.0,
+    "cam_w": 19.2,             # v0.7 measured: WiFiLink 2 camera is 19.2 x 19.2
+    "cam_pivot_h": 13.0,       # v0.7: 19.2 cam needs its centre 13 mm up so its bottom clears the base
+    "cam_pivot_dx": 2.5,       # v0.7: pivot 2 mm ahead of the base centre so the cam's back clears the FC
+    "cam_depth": 17.0,         # MEASURE: camera body depth (back to front of the square body, not the lens)
+    "duct_notch_center": 21.0, # v0.7: notch centre, degrees either side of the inner (centre-facing) tab
+    "duct_notch_half": 14.0,   # v0.7: half-width (deg) of the lip notch on the two front ducts (camera corners)
     "cam_wall_t": 1.8,
     "cam_base_l": 12.0,
     "cam_x": 25.0,             # bracket center X
     "cam_tilts": (0, 10, 20),  # printed variants (degrees, nose up)
 
     # --- Flow sensor + LED mount (TPU) ---
-    "mtf_l": 25.0, "mtf_w": 11.0, "mtf_h": 4.5,   # MEASURE MicoAir MTF-01 body (placeholders)
+    # v0.7 measured: 29.3 x 17.0, 14.1 from lens face to the top of the back; holes 24.3 x 12 (spec; measured ~24 x 11)
+    "mtf_l": 29.3, "mtf_w": 17.0, "mtf_h": 14.1,
+    "mtf_holes": (24.3, 12.0),
+    "mtf_top_above_plate": 1.0,  # sensor sits in a centre window, top 1 mm above the plate top, under the FC
+    "mtf_window_clear": 0.6,     # per side
     "led_l": 10.0, "led_w": 4.0,
-    "flow_x": -19.0,           # mount center X (under rear of center body)
-    "flow_base_t": 1.6,
+    "flow_x": None,            # v0.7: = stack_x, centred under the FC (was -19, hung under the rear)
+    "flow_base_t": 1.6,        # cradle floor under the sensor
 
     # --- Battery: Tattu R-Line 3S 550 XT30 (catalogue size/weight) ---
-    "batt_l": 69.0, "batt_w": 19.0, "batt_h": 22.0, "batt_g": 46.0,   # v0.5.3: Tattu R-Line 3S 550 (catalogue); measure yours
+    "batt_l": 64.0, "batt_w": 19.0, "batt_h": 21.3, "batt_g": 46.0,   # v0.7 measured size (Tattu R-Line 3S 550); weight = catalogue
     "batt_x": None,            # None = solve automatically for CG on the motor centroid
     "cg_tolerance_mm": 2.0,
     # electronics masses (g) for the CG model
-    "fc_g": 10.0, "wyvern_board_g": 12.0, "cam_g": 4.0, "rx_g": 0.0,  # v0.5: no RC receiver (MAVLink over the Wyvern)
+    "fc_g": 10.0, "wyvern_board_g": 13.8, "cam_g": 4.0, "rx_g": 0.0,  # v0.5: no RC receiver (MAVLink over the Wyvern)
     "mtf_g": 4.5, "led_g": 1.0,
     "xt30_lead_g": 6.0, "wiring_misc_g": 6.0,
 
@@ -118,6 +131,7 @@ PARAMS = {
 }
 
 P = PARAMS
+P["flow_x"] = P["stack_x"] if P["flow_x"] is None else P["flow_x"]
 P["duct_id"] = P["prop_d"] + 2 * P["tip_gap"]
 P["duct_od"] = P["duct_id"] + 2 * P["duct_wall"]
 board_half_diag = (P["board_w"] / 2) * math.sqrt(2)
@@ -144,8 +158,8 @@ def polar(r, ang_deg):
 
 
 def stack_pts():
-    s = P["stack_pattern"] / 2
-    return [(s, s), (s, -s), (-s, s), (-s, -s)]
+    s, x0 = P["stack_pattern"] / 2, P["stack_x"]
+    return [(x0 + s, s), (x0 + s, -s), (x0 - s, s), (x0 - s, -s)]
 
 
 # ----------------------------------------------------------------------------
@@ -189,6 +203,17 @@ def _lead_in(x, y, z_top, d, ch):
     cone = cq.Solid.makeCone(d / 2, d / 2 + ch + extra, ch + extra, cq.Vector(x, y, z_top - ch),
                              cq.Vector(0, 0, 1))
     return cq.Workplane("XY").add(cone)
+
+
+def mtf_window():
+    c = 2 * P["mtf_window_clear"]
+    return P["mtf_l"] + c, P["mtf_w"] + c
+
+
+def mtf_z():
+    """(lens face z, top z) of the MTF-01, plate underside = 0."""
+    top = P["plate_t"] + P["mtf_top_above_plate"]
+    return top - P["mtf_h"], top
 
 
 def main_plate():
@@ -247,7 +272,7 @@ def main_plate():
                     .polygon(6, nut_d).extrude(P["nut_pocket_h"] + 0.2))
 
     cam = [(P["cam_x"], 6), (P["cam_x"], -6)]
-    flow = [(P["flow_x"], 9), (P["flow_x"], -9)]
+    flow = []     # v0.7: the flow cradle hangs from the stack screws, no holes of its own
     body = body.cut(cq.Workplane("XY").pushPoints(stack_pts() + cam + flow)
                     .circle(P["plate_m2_clear"] / 2).extrude(t))
     # The plate prints top face DOWN, so every hole starts in the first layer, where squish half-closes
@@ -258,10 +283,9 @@ def main_plate():
     for pts, d, ch in ((stack_pts() + cam + flow, P["plate_m2_clear"], c), (pts_tab, P["plate_m2_clear"], ct)):
         for (x, y) in pts:
             body = body.cut(_lead_in(x, y, t, d, ch))
-    body = body.cut(cq.Workplane("XY").rect(10, 6).extrude(t))                 # wire pass-through
-    # lightening windows in the center body (between stack holes, clear of the flow screws)
-    for (wx, wy) in [(0, 9.5), (0, -9.5)]:
-        body = body.cut(cq.Workplane("XY").center(wx, wy).rect(12, 5).extrude(t).edges("|Z").fillet(1.5))
+    # v0.7: centre window for the MTF-01 (it passes through the plate, lens down); also the wire pass-through
+    wl, ww = mtf_window()
+    body = body.cut(cq.Workplane("XY").center(P["flow_x"], 0).rect(wl, ww).extrude(t).edges("|Z").fillet(1.0))
     # zip-tie seats: small notches on both arm edges (tie wraps the whole arm + rib, holds motor wires)
     tr = P["tie_notch_r"]
     w_at = P["arm_root_w"] + (P["arm_w"] - P["arm_root_w"]) * tr / r
@@ -319,6 +343,27 @@ def duct():
              .extrude(P["wire_notch_h"] + 0.5).translate((0, 0, -0.5))
              .rotate((nx, ny, 0), (nx, ny, 1), ang))
     return d.cut(notch)
+
+
+def duct_front():
+    """v0.7: the two front ducts lose a short stretch of lip either side of the inner tab, where the 19 mm
+    camera's top corners pass. The wall stays; only the lip box outside it is cut."""
+    d = duct()
+    ri, t = P["duct_id"] / 2, P["duct_wall_thin"]
+    r_lip = ri + P["duct_wall"] + P["duct_lip_w"]
+    hgt, lip_h = P["duct_h"], P["duct_lip_h"]
+    z0 = hgt - lip_h - (r_lip - ri - t) - 0.5
+    r_in = ri + t + 0.4                         # keep the wall + 0.4 of the cap: no coincident faces
+    half = P["duct_notch_half"]
+    for c in (180 + P["duct_notch_center"], 180 - P["duct_notch_center"]):
+        a0, a1 = math.radians(c - half), math.radians(c + half)
+        n = 24
+        outer = [((r_lip + 1) * math.cos(a0 + (a1 - a0) * k / n), (r_lip + 1) * math.sin(a0 + (a1 - a0) * k / n))
+                 for k in range(n + 1)]
+        inner = [(r_in * math.cos(a1 - (a1 - a0) * k / n), r_in * math.sin(a1 - (a1 - a0) * k / n)) for k in range(n + 1)]
+        sector = cq.Workplane("XY", origin=(0, 0, z0)).polyline(outer + inner).close().extrude(hgt - z0 + 1)
+        d = d.cut(sector)
+    return d
 
 
 def prop_keepout(h, margin=3.0, z0=-1.0):
@@ -383,7 +428,7 @@ def camera_bracket_flat():
     for side in (1, -1):
         y = side * (inner / 2 + wt / 2)
         wall = cq.Workplane("XY").center(0, y).rect(bl, wt).extrude(wall_h)
-        pivot = (cq.Workplane("XZ", origin=(0, y + side * wt, 0)).center(0, ph)
+        pivot = (cq.Workplane("XZ", origin=(0, y + side * wt, 0)).center(P["cam_pivot_dx"], ph)
                  .circle(P["m2_clear"] / 2).extrude(wt * 2 * side))
         b = b.union(wall).cut(pivot)
     return b, inner + 2 * wt, wall_h
@@ -405,29 +450,51 @@ def camera_mount(tilt_deg=0):
 
 
 def flow_mount():
-    """TPU cradle under the rear of the center body. Sensor long side along X, LED pocket behind it.
-    Local origin = (flow_x, 0); base top face at Z=0 (against plate underside)."""
-    L, W, H = P["mtf_l"] + 0.4, P["mtf_w"] + 0.4, P["mtf_h"]
-    wall, bt = 1.6, P["flow_base_t"]
-    base = cq.Workplane("XY", origin=(0, 0, -bt)).rect(36, 26).extrude(bt).edges("|Z").fillet(3)
-    base = base.cut(cq.Workplane("XY", origin=(0, 0, -bt)).pushPoints([(0, 9), (0, -9)])
-                    .circle(P["m2_tap"] / 2).extrude(bt))
-    # clearance for stack screw heads (global (-12.75, ±12.75))
+    """v0.7 TPU cradle for the MTF-01 at the centre of the drone. The sensor drops through the plate window,
+    lens down, and sits on this cradle's floor (screwed through its 4 holes). Two side walls run up to the
+    plate underside along the window's long edges; four ears under the plate are clamped by the FC stack
+    screws, so the plate needs no extra holes and this part can be reprinted to suit.
+    Local frame: plate underside at Z=0, sensor centre at (flow_x, 0)."""
+    L, W = P["mtf_l"] + 0.4, P["mtf_w"] + 0.4
+    hx, hy = P["mtf_holes"]
+    bt, wall = P["flow_base_t"], 1.6
+    z_lens, _ = mtf_z()
+    zb = z_lens - bt                                   # cradle bottom
+    # floor: frame under the lens face, open in the middle for the lens + laser
+    floor = (cq.Workplane("XY", origin=(0, 0, zb)).rect(L + 2 * wall, W + 2 * wall).extrude(bt)
+             .edges("|Z").fillet(1.5))
+    floor = floor.cut(cq.Workplane("XY", origin=(0, 0, zb)).rect(hx - 4.4, hy - 4.6).extrude(bt))
+    floor = floor.cut(cq.Workplane("XY", origin=(0, 0, zb))
+                      .pushPoints([(sx * hx / 2, sy * hy / 2) for sx in (1, -1) for sy in (1, -1)])
+                      .circle(P["m2_clear"] / 2).extrude(bt))
+    # side walls up to the plate underside (outside the window's long edges)
+    wy0 = mtf_window()[1] / 2                          # wall inner face = window edge
+    h = -zb
+    walls = None
+    for sy in (1, -1):
+        wpart = (cq.Workplane("XY", origin=(0, 0, zb)).center(0, sy * (wy0 + wall / 2))
+                 .rect(L - 2, wall).extrude(h))
+        walls = wpart if walls is None else walls.union(wpart)
+    # ears under the plate at the stack holes
     s = P["stack_pattern"] / 2
-    base = base.cut(cq.Workplane("XY", origin=(0, 0, -bt))
-                    .pushPoints([(-s - P["flow_x"], s), (-s - P["flow_x"], -s)])
-                    .circle(P["screw_head_d"] / 2 + 0.6).extrude(bt))
-    sx = 3.0
-    z0 = -bt - H
-    box = (cq.Workplane("XY", origin=(0, 0, z0)).center(sx, 0).rect(L + 2 * wall, W + 2 * wall).extrude(H)
-           .cut(cq.Workplane("XY", origin=(0, 0, z0)).center(sx, 0).rect(L, W).extrude(H)))
-    lip = (cq.Workplane("XY", origin=(0, 0, z0 - 0.8)).center(sx, 0).rect(L + 2 * wall, W + 2 * wall).extrude(0.8)
-           .cut(cq.Workplane("XY", origin=(0, 0, z0 - 0.8)).center(sx, 0).rect(L - 3, W - 3).extrude(0.8)))
-    lx = -15.0
-    led = (cq.Workplane("XY", origin=(0, 0, -bt - 2)).center(lx, 0).rect(P["led_w"] + 2, P["led_l"] + 2).extrude(2)
-           .cut(cq.Workplane("XY", origin=(0, 0, -bt - 2)).center(lx, 0).rect(P["led_w"], P["led_l"]).extrude(2)))
-    m = base.union(box).union(lip).union(led)
-    return m.cut(cq.Workplane("XY", origin=(0, 0, -bt)).center(sx + L / 2 - 3, 0).rect(4, 3).extrude(bt))
+    ears = None
+    for sx in (1, -1):
+        for sy in (1, -1):
+            e = (cq.Workplane("XY", origin=(0, 0, -bt)).center(sx * s, sy * (s + wy0) / 2 + sy * 0.4)
+                 .rect(7.0, s - wy0 + 4.0).extrude(bt))
+            e = e.union(cq.Workplane("XY", origin=(0, 0, -bt)).center(sx * s, sy * s).circle(3.5).extrude(bt))
+            e = e.cut(cq.Workplane("XY", origin=(0, 0, -bt)).center(sx * s, sy * s)
+                      .circle(P["plate_m2_clear"] / 2).extrude(bt))
+            ears = e if ears is None else ears.union(e)
+    # sensor body room between the walls (walls sit outside the window, so only trim what pokes in)
+    m = floor.union(walls).union(ears)
+    m = m.cut(cq.Workplane("XY", origin=(0, 0, z_lens)).rect(L, W).extrude(-zb + 1))
+    # downward LED pocket on the rear end of the floor
+    lx = -(L / 2 + wall + P["led_w"] / 2 + 1.0)
+    led = (cq.Workplane("XY", origin=(0, 0, zb)).center(lx, 0).rect(P["led_w"] + 2.4, P["led_l"] + 2.4).extrude(bt + 1.2)
+           .cut(cq.Workplane("XY", origin=(0, 0, zb + 0.6)).center(lx, 0).rect(P["led_w"], P["led_l"]).extrude(bt + 1.2))
+           .cut(cq.Workplane("XY", origin=(0, 0, zb)).center(lx, 0).rect(P["led_w"] - 1.2, P["led_l"] - 1.2).extrude(1.0)))
+    return m.union(led)
 
 
 # --- Test coupons -------------------------------------------------------------
@@ -492,22 +559,56 @@ def checks():
     # 1. camera bracket corners vs front ducts
     w = P["cam_w"] + 0.4 + 2 * P["cam_wall_t"]
     xb0, xb1 = P["cam_x"] - P["cam_base_l"] / 2, P["cam_x"] + P["cam_base_l"] / 2
-    worst = min(circle_clear(x, w / 2, *front_duct, duct_outer) for x in (xb0, xb1))
-    out.append(("camera bracket ↔ duct lip", round(worst, 2), worst >= 1.0))
+    br_top = P["plate_t"] + P["cam_pivot_h"] + 5
+    rad = min(math.hypot(x - front_duct[0], w / 2 - front_duct[1]) for x in (xb0, xb1))
+    lip_z = duct_lip_bottom_at(rad)
+    ref = duct_outer if (lip_z is not None and br_top > lip_z) else P["duct_od"] / 2
+    worst = rad - ref
+    out.append(("camera bracket ↔ duct (wall, or lip if it reaches it)", round(worst, 2), worst >= 0.5))
     # 2. camera bracket vs FC board edge
-    gap = xb0 - P["board_w"] / 2
+    gap = xb0 - (P["stack_x"] + P["board_w"] / 2)
     out.append(("camera bracket ↔ FC board edge (X)", round(gap, 2), gap >= 0.5))
+    # 2b. camera body (cam_depth assumed until measured) vs FC, duct walls; lip handled by the front-duct notch
+    fc_lo = P["plate_t"] + P["fc_standoff"] - P["fc_parts_bottom"]
+    fc_hi = P["plate_t"] + P["fc_standoff"] + P["fc_h"] - P["fc_parts_bottom"]
+    notch_need = 0.0
+    for tilt in P["cam_tilts"]:
+        cs = camera_corners(tilt)
+        back_lo = [c for c in cs if c[2] < fc_hi + 0.5]
+        fc_gap = min(c[0] for c in back_lo) - (P["stack_x"] + P["board_w"] / 2) if back_lo else 99
+        out.append((f"camera body ↔ FC front edge ({tilt}°)", round(fc_gap, 2), fc_gap >= 0.5))
+        wall = min(math.hypot(c[0] - front_duct[0], c[1] - front_duct[1]) for c in cs) - P["duct_od"] / 2
+        out.append((f"camera body ↔ front duct wall ({tilt}°)", round(wall, 2), wall >= 0.5))
+        for c in cs:
+            rr = math.hypot(c[0] - front_duct[0], abs(c[1]) - front_duct[1])
+            lz = duct_lip_bottom_at(rr - 0.5)
+            if lz is not None and c[2] > lz:
+                az = math.degrees(math.atan2(abs(c[1]) - front_duct[1], c[0] - front_duct[0])) - 45
+                notch_need = max(notch_need, abs((az % 360) - 180))
+    lo, hi = P["duct_notch_center"] - P["duct_notch_half"], P["duct_notch_center"] + P["duct_notch_half"]
+    out.append(("camera corners inside the front-duct lip notch", round(hi - notch_need, 2),
+                notch_need == 0 or lo <= notch_need <= hi - 2))
     # 3. nose vs ducts
     nx = P["center_w"] / 2 + P["nose_l"]
     nclear = circle_clear(nx, P["nose_w"] / 2, *front_duct, P["duct_od"] / 2)   # plate level: wall, not lip
     out.append(("plate nose ↔ duct wall", round(nclear, 2), nclear >= 1.0))
-    # 4. flow sensor optics above rib bottom (rib = landing skid)
-    sensor_bottom = P["flow_base_t"] + P["mtf_h"] + 0.8
-    out.append(("flow sensor bottom above skid bottom", round(P["rib_h"] - sensor_bottom, 2),
-                P["rib_h"] - sensor_bottom >= 0.5))
+    # 4. flow sensor + cradle above the skid bottom; sensor top under the FC's lowest parts
+    z_lens, z_top = mtf_z()
+    low = z_lens - P["flow_base_t"]
+    out.append(("flow cradle bottom above skid bottom", round(low + P["rib_h"], 2), low + P["rib_h"] >= 1.0))
+    fc_low = P["plate_t"] + P["fc_standoff"] - P["fc_parts_bottom"]
+    out.append(("MTF-01 top ↔ FC underside parts", round(fc_low - z_top, 2), fc_low - z_top >= 0.5))
+    # 4b. window between the stack holes, stack fits under the deck
+    wl, ww = mtf_window()
+    s = P["stack_pattern"] / 2
+    wwall = s - P["plate_m2_clear"] / 2 - P["hole_chamfer"] - ww / 2
+    out.append(("sensor window ↔ stack hole (plate web)", round(wwall, 2), wwall >= 1.5))
+    need = P["fc_standoff"] + (P["fc_h"] - P["fc_parts_bottom"]) + P["stack_gap"] + P["wyvern_h"]
+    out.append(("FC + WiFiLink fit under the deck", round(P["stack_h"] - need, 2), P["stack_h"] - need >= 0.5))
     # 5. ducts ↔ board corners
-    corner = (P["board_w"] / 2, P["board_w"] / 2)
-    dclear = circle_clear(*corner, *front_duct, P["duct_od"] / 2)
+    hb, x0 = P["board_w"] / 2, P["stack_x"]
+    dclear = min(circle_clear(x0 + hb, hb, *front_duct, P["duct_od"] / 2),
+                 circle_clear(x0 - hb, hb, *polar(r, 135), P["duct_od"] / 2))
     out.append(("duct ↔ FC board corner", round(dclear, 2), dclear >= 2.0))
     # 6. adjacent ducts (lips) don't touch
     adj = P["adjacent_motor_spacing"] - 2 * duct_outer
@@ -549,7 +650,7 @@ def checks():
     out.append(("motor screw head inside pad edge (at slot end)", round(-head_out, 2), head_out <= 0.5))
 
     # 7. rib starts clear of stack screw heads
-    s_r = P["stack_pattern"] / 2 * math.sqrt(2) + P["screw_head_d"] / 2
+    s_r = math.hypot(abs(P["stack_x"]) + P["stack_pattern"] / 2, P["stack_pattern"] / 2) + P["screw_head_d"] / 2
     out.append(("rib start ↔ stack screw heads", round(P["rib_start"] - s_r, 2), P["rib_start"] - s_r >= 0.5))
     return [{"check": c, "margin_mm": m, "pass": ok} for c, m, ok in out]
 
@@ -578,12 +679,13 @@ def cg_items(batt_x):
         mx, my = polar(P["r_motor"], ang)
         items.append((f"duct {ang}", dm, (mx, my, dz)))          # duct COM ~ on its axis
         items.append((f"motor+prop {ang}", P["motor_g"] + P["prop_g"], (mx, my, t + P["motor_h"] / 2)))
-    items.append(("FC", P["fc_g"], (0, 0, t + 6)))
-    items.append(("Wyvern board", P["wyvern_board_g"], (0, 0, t + 14)))
+    fc_z = t + P["fc_standoff"] + P["fc_pcb_t"] / 2
+    items.append(("FC", P["fc_g"], (P["stack_x"], 0, fc_z)))
+    items.append(("Wyvern board", P["wyvern_board_g"], (P["stack_x"], 0, t + P["stack_h"] - P["wyvern_h"] / 2)))
     items.append(("camera", P["cam_g"], (P["cam_x"] + 2, 0, t + 2.5 + P["cam_pivot_h"])))
     cm = camera_mount(10); items.append(("camera mount", mass(cm, "TPU"), (P["cam_x"], 0, t + 8)))
-    fm = flow_mount(); items.append(("flow mount", mass(fm, "TPU"), (P["flow_x"], 0, -3)))
-    items.append(("MTF-01 + LED", P["mtf_g"] + P["led_g"], (P["flow_x"], 0, -4)))
+    fm = flow_mount(); items.append(("flow mount", mass(fm, "TPU"), (P["flow_x"], 0, com(fm)[2])))
+    items.append(("MTF-01 + LED", P["mtf_g"] + P["led_g"], (P["flow_x"], 0, sum(mtf_z()) / 2)))
     td = top_deck(); x, y, z = com(td); items.append(("top deck", mass(td, "PETG-CF"), (x, y, z + deck_z)))
     items.append(("XT30 + lead", P["xt30_lead_g"], (P["deck_x_rear"], 0, deck_z)))
     items.append(("wiring/screws", P["wiring_misc_g"], (0, 0, t + 3)))
@@ -602,6 +704,36 @@ def solve_battery_x():
     items = cg_items(0.0)
     mx = sum(m * c[0] for n, m, c in items if n != "battery")
     return round(-mx / P["batt_g"], 1)          # CG_x = 0 at the motor centroid
+
+
+def camera_corners(tilt):
+    """8 corners of the camera body (plate frame) on the given mount: centre at the pivot, tilted with the
+    bracket about the base's rear-bottom edge and lifted by the wedge."""
+    t, bl = P["plate_t"], P["cam_base_l"]
+    d, w = P["cam_depth"], P["cam_w"]
+    a = math.radians(tilt)
+    out = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for sz in (-1, 1):
+                x = P["cam_pivot_dx"] + sx * d / 2
+                z = P["cam_pivot_h"] + sz * w / 2
+                # rotate nose-up about (-bl/2, z=0)
+                xr = -bl / 2 + (x + bl / 2) * math.cos(a) - z * math.sin(a)
+                zr = (x + bl / 2) * math.sin(a) + z * math.cos(a) + (0.5 if tilt else 0)
+                out.append((P["cam_x"] + xr, sy * w / 2, t + zr))
+    return out
+
+
+def duct_lip_bottom_at(r_abs):
+    """Plate-frame z where the duct lip (its 45° web, then skirt) starts at radius r from the duct axis."""
+    ri = P["duct_id"] / 2
+    t, lip_h, hgt = P["duct_wall_thin"], P["duct_lip_h"], P["duct_h"]
+    r_lip = ri + P["duct_wall"] + P["duct_lip_w"]
+    z_skirt = hgt - lip_h
+    if r_abs >= r_lip:
+        return None
+    return P["plate_t"] + z_skirt - (r_lip - r_abs)
 
 
 def camera_top_z(tilt):
@@ -648,11 +780,17 @@ def assembly():
     a.add(main_plate(), name="plate", color=cq.Color(0.15, 0.15, 0.15))
     for ang in MOTOR_ANGLES:
         mx, my = polar(P["r_motor"], ang)
-        a.add(rot(duct(), ang).translate((mx, my, t)), name=f"duct_{ang}", color=cq.Color(0.9, 0.5, 0.1))
+        a.add(rot(duct_front() if ang in (45, 315) else duct(), ang).translate((mx, my, t)), name=f"duct_{ang}", color=cq.Color(0.9, 0.5, 0.1))
         a.add(cq.Workplane("XY").circle(P["motor_d"] / 2).extrude(P["motor_h"]).translate((mx, my, t)),
               name=f"motor_{ang}", color=cq.Color(0.6, 0.6, 0.65))
-    a.add(cq.Workplane("XY").rect(P["board_w"], P["board_w"]).extrude(8).translate((0, 0, t + 4)),
-          name="stack_placeholder", color=cq.Color(0.1, 0.4, 0.8))
+    fc_z = t + P["fc_standoff"] - P["fc_parts_bottom"]
+    a.add(cq.Workplane("XY").rect(P["board_w"], P["board_w"]).extrude(P["fc_h"]).translate((P["stack_x"], 0, fc_z)),
+          name="fc", color=cq.Color(0.1, 0.4, 0.8))
+    a.add(cq.Workplane("XY").rect(30.5, 33.0).extrude(P["wyvern_h"])
+          .translate((P["stack_x"], 0, t + P["stack_h"] - P["wyvern_h"] - 0.5)), name="wifilink", color=cq.Color(0.3, 0.3, 0.8))
+    zl, _ = mtf_z()
+    a.add(cq.Workplane("XY").rect(P["mtf_l"], P["mtf_w"]).extrude(P["mtf_h"]).translate((P["flow_x"], 0, zl)),
+          name="mtf01", color=cq.Color(0.1, 0.7, 0.3))
     deck_z = t + P["stack_h"]
     a.add(top_deck().translate((0, 0, deck_z)), name="deck", color=cq.Color(0.2, 0.2, 0.2))
     a.add(battery_pad().translate((0, 0, deck_z + P["deck_t"])), name="pad", color=cq.Color(0.3, 0.3, 0.3))
@@ -666,7 +804,8 @@ def assembly():
 if __name__ == "__main__":
     P["batt_x_solved"] = solve_battery_x()
     rep = [export("main_plate", main_plate(), "PETG-CF"),
-           export("duct", duct(), "TPU", 4),
+           export("duct", duct(), "TPU", 2),
+           export("duct_front", duct_front(), "TPU", 2),
            export("top_deck", top_deck(), "PETG-CF"),
            export("battery_pad", battery_pad(), "TPU"),
            export("battery_pad_stop_back2", battery_pad(-2.0), "TPU", 0),

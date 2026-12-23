@@ -1,5 +1,16 @@
 # Frame changelog
 
+## v0.7 — built around the measured parts (MicoAir FC, MTF-01, WiFiLink 2, battery, camera)
+- **MTF-01 flow sensor moves to the centre.** It's 29.3 × 17 × 14.1 mm, not the 4.5 mm-tall placeholder, so hung under the rear it would have hit the floor. It now drops through a window in the plate under the FC (top 1 mm above the plate, 0.6 mm under the FC's lowest parts) and sits in a **new TPU cradle** clamped by the four stack screws. No extra plate holes; the cradle can be reprinted to fit.
+- **Ribs 8 → 13 mm** so the sensor (and cradle floor) clear the floor: lens ~3 mm up, cradle 1.3 mm above the skid bottom. Arms get stiffer too (first bending mode 457 → 789 Hz).
+- **Stack 22 → 27.5 mm (plate top → deck bottom)**, from the measured FC (7.6 mm over parts, on 5 mm standoffs) and WiFiLink 2 (16.5 mm with fan).
+- **Stack moved 1.4 mm back** (`stack_x`) to give the 19.2 mm camera room in front of the FC; the duct ↔ FC-corner check (2.0 mm) sets the limit.
+- **Camera 14 → 19.2 mm**: pivot 11 → 13 mm up and 2.5 mm forward of the bracket centre. New checks for the camera body against the FC and the front duct walls at 0/10/20° (body depth assumed 17 mm until measured; up to ~17.5 mm passes).
+- **Front ducts (`duct_front.stl`, print 2)**: the lip is cut back over 7–35° either side of the inner tab, where the camera's top corners pass. The wall stays. Rear ducts are unchanged (`duct.stl`, the 2 you already have).
+- **Battery** from your measurement: 64 × 19 × 21.3 mm. Battery centre +2.7 mm, rear end at −29.3 mm.
+- Old centre lightening windows and wire hole replaced by the sensor window. Old under-rear flow holes removed.
+- Reprint: main plate, 2 front ducts, top deck (stack holes moved), battery pads, flow cradle, camera mount. All checks pass; every STL watertight with 0 non-manifold edges.
+
 ## v0.6.1 — duct screws use nuts
 - **Duct screws couldn't be driven**: self-tapping M2 into 1.8 mm pilots in PETG-CF was too tight. Each duct-tab hole is now a 2.4 mm clearance hole with a **hex pocket on the underside that holds an M2 nut** (4.2 mm across flats, 1.4 mm deep; 1.6 mm of plate left above it). Screw from the top through the duct tab into the nut: M2 × 6 (or × 8).
 - Rib start 22 → 29 mm so the inner duct nut can go in from below. That stretch is inside the centre body, so arm stiffness is unchanged (457 Hz first mode).
