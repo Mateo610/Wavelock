@@ -90,7 +90,7 @@ python cad/render.py          # → cad/out/preview_*.png
 - [x] MTF-01: bare board, lenses 9.5 down, plug 3.4 up, holes through the board → bolts on the plate top (v0.7.1)
 - [ ] M2 nut across flats (pockets are 4.2 mm for a 4.0 mm nut)
 - [x] Camera 19.2 mm (v0.7)
-- [ ] Camera body depth (back to front of the square body) → `cam_depth` (17 assumed; ≤ ~17.5 fits)
+- [x] Camera body depth 13.5 mm → `cam_depth` (1.2+ mm from the front duct walls, 2.9+ mm from the FC)
 - [ ] LED strip size (`led_l`, `led_w`)
 
 ## Changelog

@@ -61,37 +61,37 @@
     },
     {
       "check": "camera body \u2194 FC front edge (0\u00b0)",
-      "margin_mm": 2.4,
+      "margin_mm": 4.15,
       "pass": true
     },
     {
       "check": "camera body \u2194 front duct wall (0\u00b0)",
-      "margin_mm": 0.64,
+      "margin_mm": 1.22,
       "pass": true
     },
     {
       "check": "camera body \u2194 FC front edge (10\u00b0)",
-      "margin_mm": 1.81,
+      "margin_mm": 3.53,
       "pass": true
     },
     {
       "check": "camera body \u2194 front duct wall (10\u00b0)",
-      "margin_mm": 0.92,
+      "margin_mm": 1.52,
       "pass": true
     },
     {
       "check": "camera body \u2194 FC front edge (20\u00b0)",
-      "margin_mm": 1.24,
+      "margin_mm": 2.88,
       "pass": true
     },
     {
       "check": "camera body \u2194 front duct wall (20\u00b0)",
-      "margin_mm": 1.38,
+      "margin_mm": 2.0,
       "pass": true
     },
     {
       "check": "camera corners inside the front-duct lip notch",
-      "margin_mm": 8.33,
+      "margin_mm": 10.59,
       "pass": true
     },
     {

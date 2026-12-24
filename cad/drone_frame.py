@@ -98,7 +98,7 @@ PARAMS = {
     "cam_w": 19.2,             # v0.7 measured: WiFiLink 2 camera is 19.2 x 19.2
     "cam_pivot_h": 13.0,       # v0.7: 19.2 cam needs its centre 13 mm up so its bottom clears the base
     "cam_pivot_dx": 2.5,       # v0.7: pivot 2 mm ahead of the base centre so the cam's back clears the FC
-    "cam_depth": 17.0,         # MEASURE: camera body depth (back to front of the square body, not the lens)
+    "cam_depth": 13.5,         # measured: camera body depth (back to front of the square body, not the lens)
     "duct_notch_center": 21.0, # v0.7: notch centre, degrees either side of the inner (centre-facing) tab
     "duct_notch_half": 14.0,   # v0.7: half-width (deg) of the lip notch on the two front ducts (camera corners)
     "cam_wall_t": 1.8,
