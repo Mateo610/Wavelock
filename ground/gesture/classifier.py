@@ -19,8 +19,8 @@ INDEX_MCP = 5
 FINGERS = {"index": (5, 6, 7, 8), "middle": (9, 10, 11, 12),
            "ring": (13, 14, 15, 16), "pinky": (17, 18, 19, 20)}
 
-EXT_RATIO = 1.20     # tip/PIP distance-from-wrist ratio above this = extended
-CURL_RATIO = 1.00    # below this = curled
+EXT_RATIO = 1.12     # tip/PIP distance-from-wrist ratio above this = extended
+CURL_RATIO = 1.05    # below this = curled; the gap up to EXT_RATIO is undecided
 THUMB_EXT = 0.45     # thumb tip distance from index MCP, in palm lengths (wrist -> middle MCP)
 THUMB_CURL = 0.35
 
@@ -34,8 +34,8 @@ class Hand:
 
 @dataclass
 class Pose:
-    name: str                       # open_palm | fist | point | vsign | thumb | none
-    direction: str | None = None    # up | down | left | right (image/pilot frame)
+    name: str                       # open_palm | fist | steer | thumb | none
+    direction: str | None = None    # up | down | left | right | forward (image/pilot frame)
     confidence: float = 0.0
     detail: dict = field(default_factory=dict)
 
@@ -65,15 +65,20 @@ def finger_states(lm) -> dict[str, tuple[str, float]]:
     """Per finger: ('ext'|'curl'|'mid', certainty 0..1)."""
     out = {}
     w = lm[WRIST]
-    for name, (_mcp, pip, _dip, tip) in FINGERS.items():
-        r = _d(w, lm[tip]) / max(_d(w, lm[pip]), 1e-6)
-        if r >= EXT_RATIO:
-            out[name] = ("ext", min(1.0, (r - 1.1) / 0.2))
-        elif r <= CURL_RATIO:
-            out[name] = ("curl", min(1.0, (1.1 - r) / 0.2))
-        else:
-            out[name] = ("mid", 0.0)
     palm = max(_d(w, lm[9]), 1e-6)
+    for name, (mcp, pip, _dip, tip) in FINGERS.items():
+        r = _d(w, lm[tip]) / max(_d(w, lm[pip]), 1e-6)
+        # Pointing at the lens foreshortens the finger, so the in-plane ratio looks curled.
+        # Count it extended when the tip is closer to the camera and not folded back to the palm.
+        toward = (r > CURL_RATIO
+                  and lm[tip][2] < lm[mcp][2] - 0.25 * palm
+                  and _d(lm[mcp], lm[tip]) < 0.55 * palm)
+        if r >= EXT_RATIO or toward:
+            out[name] = ("ext", min(1.0, max(0.55, (r - 1.05) / 0.2)) if r >= EXT_RATIO else 0.85)
+        elif r <= CURL_RATIO:
+            out[name] = ("curl", min(1.0, max(0.55, (1.12 - r) / 0.2)))
+        else:
+            out[name] = ("mid", 0.35)
     r = _d(lm[THUMB_TIP], lm[INDEX_MCP]) / palm
     if r >= THUMB_EXT:
         out["thumb"] = ("ext", min(1.0, (r - 0.40) / 0.15))
@@ -84,30 +89,79 @@ def finger_states(lm) -> dict[str, tuple[str, float]]:
     return out
 
 
+def hand_facing(hand: Hand) -> str:
+    """'palm' or 'back' toward the camera, from knuckle winding and MediaPipe handedness.
+
+    The live camera is mirrored, matching MediaPipe's selfie handedness. A right palm
+    has the index knuckle to the left of the pinky; showing the back of that hand swaps them.
+    """
+    lm = hand.landmarks
+    wrist, index, pinky = lm[WRIST], lm[INDEX_MCP], lm[17]
+    cross = (index[0] - wrist[0]) * (pinky[1] - wrist[1]) - (index[1] - wrist[1]) * (pinky[0] - wrist[0])
+    if abs(cross) < 1e-5:
+        return "unknown"
+    palm_if_right = cross > 0
+    if hand.handedness == "Left":
+        palm_if_right = not palm_if_right
+    return "palm" if palm_if_right else "back"
+
+
+def _toward_camera(lm, extended: list[str]) -> bool:
+    """True when the raised fingers point at the lens: short in the image, tip closer than the knuckle."""
+    if not extended:
+        return False
+    palm = max(_d(lm[WRIST], lm[9]), 1e-6)
+    votes = 0
+    for name in extended:
+        mcp, _pip, _dip, tip = FINGERS[name]
+        xy = _d(lm[mcp], lm[tip])
+        closer = (lm[tip][2] < lm[mcp][2] - 0.18 * palm
+                  or lm[tip][2] < lm[WRIST][2] - 0.22 * palm)
+        if xy < 0.70 * palm and (closer or xy < 0.42 * palm):
+            votes += 1
+    return votes >= max(1, (len(extended) + 1) // 2)
+
+
 def classify(hand: Hand) -> Pose:
     lm = hand.landmarks
     if len(lm) != 21:
         return Pose("none")
     fs = finger_states(lm)
     st = {k: v[0] for k, v in fs.items()}
-    four = [st[f] for f in ("index", "middle", "ring", "pinky")]
+    names = ("index", "middle", "ring", "pinky")
+    four = [st[f] for f in names]
 
     def conf(keys, direction_cert=1.0):
         return round(hand.score * min(fs[k][1] for k in keys) * direction_cert, 3)
 
     all_keys = ["index", "middle", "ring", "pinky", "thumb"]
-    if all(s == "ext" for s in four) and st["thumb"] == "ext":
-        return Pose("open_palm", None, conf(all_keys))
+    facing = hand_facing(hand)
+    # Open palm is takeoff only when the palm faces the camera. The back of an open hand
+    # is a 4-finger reverse/steer pose, not takeoff.
+    if all(s == "ext" for s in four) and st["thumb"] == "ext" and facing != "back":
+        return Pose("open_palm", None, conf(all_keys), {"fingers": st, "facing": facing})
+    # Fist / thumb only when every finger is clearly folded. A half-open hand is not a kill.
     if all(s == "curl" for s in four):
         if st["thumb"] == "ext":
             d, c = _bin(_angle(lm[THUMB_MCP], lm[THUMB_TIP]))
-            return Pose("thumb", d, conf(all_keys, c))
-        return Pose("fist", None, conf(all_keys))
-    if st["index"] == "ext" and all(st[f] == "curl" for f in ("middle", "ring", "pinky")):
-        d, c = _bin(_angle(lm[INDEX_MCP], lm[8]))
-        return Pose("point", d, conf(["index", "middle", "ring", "pinky"], c))
-    if st["index"] == "ext" and st["middle"] == "ext" and st["ring"] == "curl" and st["pinky"] == "curl":
-        tip_mid = ((lm[8][0] + lm[12][0]) / 2, (lm[8][1] + lm[12][1]) / 2)
-        d, c = _bin(_angle(lm[WRIST], tip_mid))
-        return Pose("vsign", d, conf(["index", "middle", "ring", "pinky"], c))
-    return Pose("none")
+            return Pose("thumb", d, conf(all_keys, c), {"fingers": st, "facing": facing})
+        return Pose("fist", None, conf(all_keys), {"fingers": st, "facing": facing})
+    extended = [f for f in names if st[f] == "ext"]
+    others_clear = all(st[f] != "ext" for f in names if f not in extended)
+    if extended and others_clear:
+        tips = [lm[FINGERS[f][3]] for f in extended]
+        tip_mid = (sum(p[0] for p in tips) / len(tips), sum(p[1] for p in tips) / len(tips))
+        if len(extended) == 1:
+            direction, cert = _bin(_angle(lm[FINGERS[extended[0]][0]], lm[FINGERS[extended[0]][3]]))
+        else:
+            direction, cert = _bin(_angle(lm[WRIST], tip_mid))
+        keys = list(extended) + [f for f in names if f not in extended]
+        return Pose("steer", direction, conf(keys, cert),
+                    {"level": len(extended), "fingers": st, "facing": facing})
+    if all(s == "ext" for s in four) and facing == "back":
+        tips = [lm[FINGERS[f][3]] for f in names]
+        tip_mid = (sum(p[0] for p in tips) / len(tips), sum(p[1] for p in tips) / len(tips))
+        direction, cert = _bin(_angle(lm[WRIST], tip_mid))
+        return Pose("steer", direction, conf(all_keys, cert),
+                    {"level": 4, "fingers": st, "facing": facing})
+    return Pose("none", detail={"fingers": st, "facing": facing})

@@ -29,19 +29,14 @@ def frames_from_file(path: str) -> Iterator[tuple[float, list[Hand]]]:
             yield rec["t"], hands_from_json(rec["hands"])
 
 
-def _two(pose, d=None):
-    return [synth_hand(pose, d, center=(0.3, 0.5)), synth_hand(pose, d, center=(0.7, 0.5), handedness="Left")]
-
-
 # (description, seconds, hands-factory, seconds to wait afterwards with no hands)
 DEMO_SCRIPT: list[tuple[str, float, Callable[[], list[Hand]], float]] = [
-    ("both palms open -> command mode", 1.8, lambda: _two("open_palm"), 0.4),
-    ("both thumbs up (2 s) -> takeoff", 2.3, lambda: _two("thumb", "up"), 3.0),
-    ("point right -> move right 0.5 m", 1.0, lambda: [synth_hand("point", "right")], 3.5),
-    ("V-sign up -> forward 0.5 m", 1.0, lambda: [synth_hand("vsign", "up")], 3.5),
-    ("thumb right -> yaw right 45°", 1.0, lambda: [synth_hand("thumb", "right")], 4.0),
-    ("point up -> climb 0.3 m", 1.0, lambda: [synth_hand("point", "up")], 3.5),
-    ("fist -> land", 1.2, lambda: [synth_hand("fist")], 0.5),
+    ("open palm (2 s) -> takeoff", 2.3, lambda: [synth_hand("open_palm")], 3.0),
+    ("two fingers right -> keep moving right", 2.4, lambda: [synth_hand("vsign", "right")], 2.0),
+    ("two fingers left -> keep moving left", 2.4, lambda: [synth_hand("vsign", "left")], 2.0),
+    ("two fingers up -> keep climbing", 2.4, lambda: [synth_hand("vsign", "up")], 2.0),
+    ("two fingers down -> keep descending", 2.4, lambda: [synth_hand("vsign", "down")], 3.0),
+    ("fist -> motor kill", 1.2, lambda: [synth_hand("fist")], 0.5),
 ]
 
 
@@ -70,7 +65,13 @@ def run(frames, station=None, cfg: EngineConfig | None = None) -> list[tuple[str
             print(f"\n> {phase}")
         last_phase = phase
         for ev in engine.update(t, hands):
-            if ev.command is None:
+            if ev.gesture == "kill":
+                if station is None:
+                    msg = ev.note
+                else:
+                    station.kill()
+                    msg = "motors stopped"
+            elif ev.command is None:
                 msg = ev.note
             elif station is None:
                 msg = f"(dry run) {ev.command.action}"

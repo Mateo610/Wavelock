@@ -3,3 +3,25 @@
 # that we don't want.
 FRAME_CLASS 1      # quad
 FRAME_TYPE 1       # X
+
+# Copter 4.7.3 still runs an arm-time "Compass 1 not healthy" check unless the EKF is actively
+# fusing a non-compass yaw source. Plain SITL and the fake JSON physics pass that check with
+# COMPASS_ENABLE 0; Gazebo's JSON feed does not, so every takeoff is refused. SITL already
+# synthesises a magnetometer from attitude, so enable it here. The real drone stays compass-less
+# (firmware/params/wavelock_real.parm and sim/sitl_indoor.parm keep COMPASS_ENABLE 0).
+COMPASS_ENABLE 1
+EK3_SRC1_YAW 1     # Compass
+
+# Gazebo play speeds. The real drone and plain SITL stay at the 0.5 m/s indoor cap.
+# WP_ACC max documented range is 5 m/s^2; ATC_ANGLE_MAX 35 deg lets the airframe actually reach it.
+LOIT_SPEED_MS 2.5
+LOIT_ACC_MAX_M 5.0
+WP_SPD 2.5
+WP_SPD_UP 1.5
+WP_SPD_DN 1.0
+WP_ACC 5.0
+WP_ACC_Z 3.0
+WP_JERK 10
+PILOT_SPD_UP 1.5
+PILOT_ACC_Z 3.0
+ATC_ANGLE_MAX 35

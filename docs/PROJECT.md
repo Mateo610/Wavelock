@@ -58,19 +58,19 @@
 ### Command set (v1)
 | Command | Gesture (proposed) | Voice example |
 |---|---|---|
-| Arm + takeoff (to 1.0m) | Two-hand open palms held for 2s | "take off" |
-| Land | Fist held for 1s | "land" / "come down" |
-| Hold / stop | Flat palm toward camera | "stop" / "hold" |
-| Move L/R/Fwd/Back (0.25–1.0m) | Point + swipe direction | "move left one meter" |
-| Up / down | Palm up / palm down raise/lower | "go up a little" |
+| Arm + takeoff (to 1.0m) | Open palm held for 2s | "take off" |
+| Land | — | "land" / "come down" |
+| Hold / stop | — | "stop" / "hold" |
+| Move L/R (0.5 m) | Two fingers left / right, held 0.8 s | "move left one meter" |
+| Up / down (0.3 m) | Two fingers up / down, held 0.8 s | "go up a little" |
 | Yaw | Index finger circle | "turn around" / "face me" |
 | Follow me | One hand above the head for 1.5 s, seen by the drone camera (was: hands to chest; too small at 2–4 m) | "follow me" |
 | Follow person X | Point at person | "follow the person in red" / "follow her" |
 | Stop following | Flat palm (hold) | "stop following" |
 | Go to / orbit a named person | — | "go to Andy" / "circle Andy" (identity from a reference photo) |
-| **Emergency** | gamepad kill button / keyboard | "abort" → land now |
+| **Emergency** | Closed fist held 1 s, gamepad L1+R1, or keyboard | "abort" → land now |
 
-Arming always needs a confirmation step. Disarming in flight (motor kill) is **gamepad/keyboard only**, never gesture or voice.
+Arming always needs a confirmation step. A held fist and the gamepad kill stop the motors. Voice cannot.
 
 ## 4. Hardware design
 

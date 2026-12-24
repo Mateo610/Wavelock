@@ -6,7 +6,7 @@
 Then open the printed URL on the laptop (or phone). What runs, each optional and shown on the dashboard:
   PS controller (all the usual buttons; hold Create = talk with --mic) · drone camera + person boxes +
   follow / go-to (face gallery) · voice: typed, laptop mic from the dashboard, or a mic on Pablo ·
-  gestures from a webcam on Pablo (--gestures 0) · MCP for an LLM on http://127.0.0.1:8765/mcp
+  gestures from the Arducam / webcam on Pablo (--gestures auto) · MCP for an LLM on http://127.0.0.1:8765/mcp
 Why one process: a UDP port (14550) can only be read by one program, and one Station means one arbiter
 and one priority lock, so the gamepad really does outrank voice, voice outranks gestures, and so on.
 """
@@ -46,7 +46,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--mic", action="store_true", help="mic on THIS machine: hold Create on the pad to talk")
     g.add_argument("--ollama", help="LLM for free-form phrasing, e.g. http://localhost:11434")
     g.add_argument("--llm-model", default="qwen2.5:7b-instruct")
-    g.add_argument("--gestures", metavar="CAMERA", help="webcam index/path on this machine for gestures")
+    g.add_argument("--gestures", metavar="CAMERA", nargs="?", const="auto",
+                   help="gesture camera: auto (Arducam), index, or path")
     g.add_argument("--pilot-facing", action="store_true", help="gestures: the drone faces the pilot")
     g.add_argument("--mcp-port", type=int, default=8765, help="MCP over HTTP (0 = off)")
     g.add_argument("--mcp-host", default="127.0.0.1", help="MCP has no auth: keep it on localhost/tunnel")
@@ -93,9 +94,11 @@ def main(argv: list[str] | None = None) -> None:
     if args.gestures is not None:
         from ground.gesture.service import GestureService
 
-        cam = int(args.gestures) if args.gestures.isdigit() else args.gestures
+        from ground.gesture.camera import resolve_camera
+
+        cam = resolve_camera(args.gestures)
         app.gestures = GestureService(station, cam, pilot_facing=args.pilot_facing).start()
-        app.components["gestures"] = f"webcam {cam}"
+        app.components["gestures"] = f"camera {cam}"
     if not args.no_gamepad:
         _gamepad(app, mic=args.mic)
     if args.mcp_port:

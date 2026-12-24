@@ -76,7 +76,7 @@ A spoken or typed takeoff still needs "confirm".
 | `--whisper` | `large-v3-turbo` | `none` = typed commands only. The model loads in the background, so typing works at once. |
 | `--mic` | off | A mic on Pablo: **hold Create** on the pad to talk |
 | `--ollama URL` | | LLM for free-form phrasing (e.g. `http://localhost:11434`) |
-| `--gestures CAMERA` | off | Webcam index or path on Pablo |
+| `--gestures CAMERA` | off | `auto` = Arducam, or a camera index/path on Pablo. `--gestures` with no value is `auto`. |
 | `--mcp-port`, `--mcp-host` | `8765`, `127.0.0.1` | MCP over streamable HTTP, on the shared station. `0` = off. |
 | `--pilot-takeoff` | off | No automatic takeoff. The pilot climbs in ALT_HOLD and then switches to GUIDED (use this for first hardware flights). |
 

@@ -21,7 +21,7 @@ ALLOWED: dict[str, set[str]] = {
     "voice": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "orbit", "stop_follow",
               "abort"},
     "mcp": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "goto_person", "orbit", "stop_follow"},
-    "gesture": {"arm_takeoff", "land", "hold", "move", "yaw", "follow", "stop_follow"},
+    "gesture": {"arm_takeoff", "land", "hold", "move", "yaw", "velocity", "follow", "stop_follow"},
     "follow": {"velocity", "hold", "land"},          # land: only after losing the target and idling
 }
 
@@ -170,11 +170,12 @@ class Arbiter:
             return Decision(accepted=False,
                             reason=f"bounds: altitude {new_alt:.2f} m outside {L.alt_min_m}-{L.alt_max_m} m",
                             command=cmd)
-        nx, ny = self._predict_xy(state, cmd.dx, cmd.dy)
-        if not self._in_box(state, nx, ny):
-            return Decision(accepted=False, reason="box: move would leave the safety box", command=cmd)
-        return Decision(accepted=True, reason="move: ok", command=cmd,
-                        sent={"type": "move_body", "dx": cmd.dx, "dy": cmd.dy, "dz": cmd.dz})
+        dx, dy, clamped = self._clamp_move_to_box(state, cmd.dx, cmd.dy)
+        if math.sqrt(dx ** 2 + dy ** 2 + cmd.dz ** 2) < 1e-3:
+            return Decision(accepted=False, reason="box: already at the safety box edge", command=cmd)
+        reason = "move: clamped to safety box" if clamped else "move: ok"
+        return Decision(accepted=True, reason=reason, command=cmd, clamped=clamped,
+                        sent={"type": "move_body", "dx": dx, "dy": dy, "dz": cmd.dz})
 
     def _yaw(self, cmd: Command, state: VehicleState) -> Decision:
         if abs(cmd.yaw_deg) > self.limits.max_yaw_step_deg:
@@ -230,6 +231,21 @@ class Arbiter:
         cx, cy = state.takeoff_xy if state.takeoff_xy is not None else (state.x, state.y)
         h = self.limits.box_half_xy_m + 1e-9
         return abs(n - cx) <= h and abs(e - cy) <= h
+
+    def _clamp_move_to_box(self, state: VehicleState, dx: float, dy: float) -> tuple[float, float, bool]:
+        """Keep a body-frame step inside the session box instead of refusing the whole steer."""
+        nx, ny = self._predict_xy(state, dx, dy)
+        if self._in_box(state, nx, ny):
+            return dx, dy, False
+        cx, cy = state.takeoff_xy if state.takeoff_xy is not None else (state.x, state.y)
+        h = self.limits.box_half_xy_m
+        nx = min(max(nx, cx - h), cx + h)
+        ny = min(max(ny, cy - h), cy + h)
+        dn, de = nx - state.x, ny - state.y
+        yaw = math.radians(state.yaw_deg)
+        dx_c = dn * math.cos(yaw) + de * math.sin(yaw)
+        dy_c = -dn * math.sin(yaw) + de * math.cos(yaw)
+        return dx_c, dy_c, True
 
     def lock_status(self) -> tuple[str | None, float]:
         """(source holding the priority lock, seconds left), or (None, 0) — for the dashboard."""

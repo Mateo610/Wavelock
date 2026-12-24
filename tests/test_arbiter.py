@@ -65,7 +65,7 @@ def test_reject_stale_heartbeat(arb, clock):
 
 
 # ---------------------------------------------------------------- 2. whitelist
-@pytest.mark.parametrize("source,action", [("follow", "move"), ("gesture", "velocity"),
+@pytest.mark.parametrize("source,action", [("follow", "move"), ("gesture", "orbit"),
                                            ("mcp", "velocity"), ("gesture", "goto_person")])
 def test_whitelist(arb, clock, source, action):
     d = arb.evaluate(Command(source=source, action=action, dx=0.5), flying(clock))
@@ -204,14 +204,19 @@ def test_altitude_floor(arb, clock):
     assert not d.accepted and "altitude" in d.reason
 
 
-def test_box_rejects_wall_move(arb, clock):
+def test_box_clamps_wall_move(arb, clock):
     d = arb.evaluate(mv(dx=1.0), flying(clock, x=1.5))                       # would end at 2.5 m
-    assert not d.accepted and d.reason.startswith("box")
+    assert d.accepted and d.clamped and d.sent["dx"] == pytest.approx(0.5)
 
 
 def test_box_uses_yaw(arb, clock):
     # facing east (yaw 90): "forward" moves +E
     d = arb.evaluate(mv(dx=1.0), flying(clock, y=1.5, yaw_deg=90))
+    assert d.accepted and d.clamped and d.sent["dx"] == pytest.approx(0.5)
+
+
+def test_box_rejects_move_already_on_the_edge(arb, clock):
+    d = arb.evaluate(mv(dx=0.5), flying(clock, x=2.0))
     assert not d.accepted and d.reason.startswith("box")
 
 

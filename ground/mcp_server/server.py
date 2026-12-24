@@ -59,7 +59,7 @@ def build_server(station) -> MCPServer:
         out = submit(action="arm_takeoff", confirmed=False)
         if not out["accepted"] and out["reason"].startswith("confirm"):
             out["next_step"] = ("Ask the pilot to confirm takeoff: say 'take off' then 'confirm', hold "
-                                "both thumbs up for 2 seconds, or press Confirm in the UI.")
+                                "hold an open palm for 2 seconds, or press Confirm in the UI.")
         return out
 
     @mcp.tool()

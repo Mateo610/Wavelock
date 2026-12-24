@@ -57,6 +57,7 @@ class MavLink:
         self._send_lock = threading.Lock()
         self._stop = threading.Event()          # stops the GCS heartbeat (and everything on close)
         self._closed = threading.Event()        # stops the receive loop
+        self._dead = threading.Event()          # TCP peer closed; pymavlink would otherwise spin on EOF
         self.conn = None
         self.statustext: list[str] = []
         # Stick values we keep re-sending (no RC receiver: see rc_sticks). Neutral = centred.
@@ -65,9 +66,16 @@ class MavLink:
     # ------------------------------------------------------------ lifecycle
     def connect(self, timeout: float = 30.0) -> None:
         self.conn = mavutil.mavlink_connection(self.url, source_system=255, source_component=190)
+        self._watch_tcp_close()
         hb = self.conn.wait_heartbeat(timeout=timeout)
         if hb is None:
             raise TimeoutError(f"no heartbeat from {self.url}")
+        # wait_heartbeat consumes the first HEARTBEAT, so record it here. Otherwise
+        # last_heartbeat_t stays 0 until the next one and the arbiter refuses takeoff.
+        with self._lock:
+            self.state.last_heartbeat_t = time.monotonic()
+            self.state.armed = bool(hb.base_mode & M.MAV_MODE_FLAG_SAFETY_ARMED)
+            self.state.mode = mavutil.mode_string_v10(hb)
         log.info("connected: sys %s comp %s", self.conn.target_system, self.conn.target_component)
         threading.Thread(target=self._rx_loop, daemon=True).start()
         threading.Thread(target=self._gcs_heartbeat_loop, daemon=True).start()
@@ -77,12 +85,40 @@ class MavLink:
     def close(self) -> None:
         self._stop.set()
         self._closed.set()
+        self._dead.set()
         if self.conn:
-            self.conn.close()
+            try:
+                self.conn.close()
+            except Exception:
+                pass
+
+    def alive(self) -> bool:
+        """False after close() or when the TCP peer has gone away."""
+        return not self._closed.is_set() and not self._dead.is_set()
 
     def snapshot(self) -> VehicleState:
         with self._lock:
             return self.state.model_copy()
+
+    def _watch_tcp_close(self) -> None:
+        """pymavlink prints 'EOF on TCP socket' and keeps recv'ing. Mark the link dead instead."""
+        conn = self.conn
+        if conn is None or not hasattr(conn, "handle_eof"):
+            return
+
+        def _mark_dead(*_args, **_kwargs):
+            self._dead.set()
+            port = getattr(conn, "port", None)
+            if port is not None:
+                try:
+                    port.close()
+                except Exception:
+                    pass
+                conn.port = None
+
+        conn.handle_eof = _mark_dead
+        if hasattr(conn, "handle_disconnect"):
+            conn.handle_disconnect = _mark_dead
 
     # ------------------------------------------------------------ background loops
     def _gcs_heartbeat_loop(self) -> None:
@@ -96,11 +132,18 @@ class MavLink:
         failsafe lands the drone, which is why manual flying uses LOITER (frozen stick = slow drift).
         """
         tick = 0
-        while not self._stop.is_set():
-            with self._send_lock:
-                if tick % 2 == 0:
-                    self.conn.mav.heartbeat_send(M.MAV_TYPE_GCS, M.MAV_AUTOPILOT_INVALID, 0, 0, 0)
-                self._send_sticks(*self._sticks)
+        while not self._stop.is_set() and not self._dead.is_set():
+            try:
+                with self._send_lock:
+                    if tick % 2 == 0:
+                        self.conn.mav.heartbeat_send(M.MAV_TYPE_GCS, M.MAV_AUTOPILOT_INVALID, 0, 0, 0)
+                    self._send_sticks(*self._sticks)
+            except Exception as e:  # noqa: BLE001 — socket died under us
+                if self._stop.is_set() or self._dead.is_set():
+                    return
+                log.warning("gcs heartbeat send failed: %s", e)
+                self._dead.set()
+                return
             tick += 1
             time.sleep(0.25)
 
@@ -109,18 +152,22 @@ class MavLink:
         self._stop.set()
 
     def _rx_loop(self) -> None:
-        while not self._closed.is_set():
+        while not self._closed.is_set() and not self._dead.is_set():
             try:
                 msg = self.conn.recv_match(blocking=True, timeout=0.5)
             except OSError as e:
-                if self._closed.is_set():
+                if self._closed.is_set() or self._dead.is_set():
                     return
                 log.warning("rx error: %s", e)
-                time.sleep(0.2)
-                continue
+                self._dead.set()
+                return
             except Exception as e:  # noqa: BLE001 — keep the link alive on garbage
+                if self._closed.is_set() or self._dead.is_set():
+                    return
                 log.warning("rx error: %s", e)
                 continue
+            if self._dead.is_set():
+                return
             if msg is None:
                 continue
             self._handle(msg)

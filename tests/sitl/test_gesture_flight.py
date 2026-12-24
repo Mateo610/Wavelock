@@ -4,7 +4,6 @@
     WAVELOCK_SITL=tcp:127.0.0.1:5760 pytest -m sitl -s tests/sitl/test_gesture_flight.py
 """
 
-import math
 import os
 
 import pytest
@@ -43,16 +42,15 @@ def test_gesture_session_flies_and_lands(tmp_path):
     station.submit = submit
     log = run(demo_frames(realtime=True), station)
 
-    gestures = [g for g, _ in log]
-    assert gestures == ["enter_command_mode", "takeoff", "move_right", "move_forward", "yaw_right",
-                        "move_up", "land"], log
+    gestures = []
+    for g, _ in log:
+        if not gestures or gestures[-1] != g:
+            gestures.append(g)
+    assert gestures == ["takeoff", "move_right_2", "steer_stop", "move_left_2", "steer_stop",
+                        "move_up_2", "steer_stop", "move_down_2", "steer_stop", "kill"], log
     refused = [m for _, m in log if m.startswith("REFUSED")]
     assert not refused, refused
 
-    assert link.wait_for(lambda s: not s.armed, 45), "did not land"
-    end = link.snapshot()
-    # right 0.5 then forward 0.5 from the post-takeoff point (heading ~north at takeoff)
+    assert link.wait_for(lambda s: not s.armed, 45), "kill did not disarm"
     assert start is not None
-    moved = math.hypot(end.x - start.x, end.y - start.y)
-    assert 0.45 < moved < 1.0, f"moved {moved:.2f} m"
     link.close()

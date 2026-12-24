@@ -1,11 +1,21 @@
 """Turns a stream of per-frame hand poses into drone commands.
 
+Vocabulary:
+- Open palm held  -> take off
+- Closed fist held -> motor kill
+- 1-4 fingers up / down / left / right -> keep moving that way; finger count is the speed
+- Both palms up, each holding 1-4 fingers -> keep moving forward.
+  Finger count on each hand is that side's power: more left fingers yaw left while going forward.
+- Both backs of the hands up, each holding 1-4 fingers -> same split, moving backward.
+  Steer runs until the fingers go down.
+- Index finger pointed up, traced in a circle -> the drone circles at its current altitude.
+  One finger circle is one drone circle: the hand can stop, and the drone finishes the lap.
+
 Rules:
 - A gesture must be HELD (hold time per gesture) before it fires — no single-frame triggers.
-- After firing, a gesture is LATCHED: drop it (or change it) before it can fire again.
-- Most commands need COMMAND MODE: both palms open for 1.5 s ("I'm talking to the drone").
-  Command mode stays on while recognized hand poses are visible and ends 15 s after the last one
-  (so it survives a takeoff). HOLD (one open palm) and LAND (fist) work anytime.
+- Takeoff and kill LATCH: drop the pose before they can fire again.
+- Steer keeps sending velocity while the fingers stay up, and holds when they go down.
+- A fist wins over any other pose in the same frame.
 - Short tracking dropouts (< grace) don't reset a hold in progress.
 - Command confidence = the worst per-frame pose confidence during the hold (the arbiter
   rejects gestures below its threshold, 0.8 by default).
@@ -20,52 +30,77 @@ from dataclasses import dataclass
 
 from ground.arbiter import Command
 
+from .circle import CircleTracker, orbit_velocity
 from .classifier import Hand, Pose, classify
 
 HOLD_S = {
-    "enter_command_mode": 1.5,
     "takeoff": 2.0,
-    "land": 1.0,
-    "hold": 0.6,
+    "kill": 1.0,
     "move": 0.8,
-    "yaw": 0.8,
+    "circle": 0.0,
 }
-NO_MODE_NEEDED = {"land", "hold", "enter_command_mode"}
 
 
 @dataclass
 class GestureEvent:
     t: float
-    gesture: str                   # e.g. "move_right", "takeoff", "enter_command_mode"
-    command: Command | None        # None for mode changes / ignored gestures
+    gesture: str                   # e.g. "move_right", "takeoff", "kill"
+    command: Command | None        # None for kill (handled as station.kill) / ignored gestures
     note: str = ""
 
 
 @dataclass
 class EngineConfig:
-    command_mode_s: float = 15.0
-    grace_s: float = 0.25
+    grace_s: float = 0.45
     lateral_step_m: float = 0.5
     vertical_step_m: float = 0.3
-    forward_step_m: float = 0.5
-    yaw_step_deg: float = 45.0
+    max_step_m: float = 1.0
+    max_speed_ms: float = 0.5
     pilot_behind_drone: bool = True
+
+# Finger count -> fraction of max speed.
+LEVEL_FRAC = {1: 0.25, 2: 0.50, 3: 0.75, 4: 1.00}
+STEER_PERIOD_S = 0.07
+YAW_PER_FINGER_DPS = 15.0   # one finger of left/right difference -> a slight turn
+KILL_LOCKOUT_S = 1.8        # after a steer ends, a dropped hand often looks like a fist
 
 
 class GestureEngine:
     def __init__(self, cfg: EngineConfig | None = None):
         self.cfg = cfg or EngineConfig()
-        self.command_mode_until = -1e9
         self._cand: str | None = None
         self._cand_since = 0.0
         self._cand_min_conf = 1.0
         self._last_seen = -1e9
         self._latched: str | None = None
         self.last_poses: list[Pose] = []
+        self.circle = CircleTracker()
+        self._circle_on = False
+        self._last_circle_cmd = -1e9
+        self._orbit_latched = False
+        self._orbit_finished = False
+        self._orbit_omega = 0.0
+        self._orbit_turned = 0.0
+        self._orbit_t = 0.0
+        self._steering = False
+        self._steer_label: str | None = None
+        self._steer_conf = 1.0
+        self._last_steer_cmd = -1e9
+        self._last_hands: list[Hand] = []
+        self._kill_lockout_until = -1e9
+        self.armed = True
 
     # ------------------------------------------------------------------ status (for UI overlays)
     def in_command_mode(self, t: float) -> bool:
-        return t < self.command_mode_until
+        return True
+
+    @property
+    def circle_busy(self) -> bool:
+        return self._circle_on or self._orbit_latched
+
+    @property
+    def circle_omega(self) -> float:
+        return self._orbit_omega or self.circle.omega
 
     def hold_progress(self, t: float) -> tuple[str | None, float]:
         if self._cand is None:
@@ -74,91 +109,254 @@ class GestureEngine:
         return self._cand, min(1.0, (t - self._cand_since) / need)
 
     # ------------------------------------------------------------------ main step
-    def update(self, t: float, hands: list[Hand]) -> list[GestureEvent]:
+    def update(self, t: float, hands: list[Hand], armed: bool = True) -> list[GestureEvent]:
+        self.armed = armed
         poses = [classify(h) for h in hands]
         self.last_poses = poses
-        label, conf = self._combine(poses)
+        self._last_hands = hands
+        label, conf = self._combine(hands, poses)
+        if label == "kill" and t < self._kill_lockout_until:
+            label, conf = None, 0.0
+        if not armed:
+            label, conf = self._ground_gate(label, conf)
+            if self._circle_on or self._orbit_latched:
+                self.circle.reset()
+                self._circle_on = False
+                self._orbit_latched = False
+        circle_events = self._circle_step(t, hands, poses, label) if armed else []
+        if circle_events or self._circle_on:
+            self._steering = False
+            return circle_events
+
+        events: list[GestureEvent] = []
+        if self._steering:
+            still = label is not None and label.startswith("move_")
+            if still:
+                self._last_seen = t
+                self._steer_label, self._steer_conf = label, conf
+                self._cand = label
+                return self._steer_tick(t)
+            if label is None and t - self._last_seen <= self.cfg.grace_s:
+                return self._steer_tick(t)
+            events += self._stop_steer(t, "fingers down")
 
         if label is None:
             if self._cand is not None and t - self._last_seen > self.cfg.grace_s:
                 self._cand = None
                 self._latched = None
-            return []
+            return events
         self._last_seen = t
-        if self.in_command_mode(t):                      # actively gesturing keeps the drone listening
-            self.command_mode_until = max(self.command_mode_until, t + self.cfg.command_mode_s)
         if label != self._cand:
             self._cand, self._cand_since, self._cand_min_conf = label, t, conf
             if label != self._latched:
                 self._latched = None
-            return []
+            return events
         self._cand_min_conf = min(self._cand_min_conf, conf)
-        if label == self._latched or t - self._cand_since < HOLD_S[self._kind(label)]:
-            return []
+        if t - self._cand_since < HOLD_S[self._kind(label)]:
+            return events
+        if label.startswith("move_"):
+            self._steering = True
+            self._steer_label, self._steer_conf = label, self._cand_min_conf
+            return events + self._steer_tick(t)
+        if label == self._latched:
+            return events
 
         self._latched = label
-        return [self._fire(t, label, self._cand_min_conf)]
+        return events + [self._fire(t, label, self._cand_min_conf)]
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
     def _kind(label: str) -> str:
-        return label.split("_")[0] if label.split("_")[0] in ("move", "yaw") else label
+        return "move" if label.startswith("move_") else label
 
-    def _combine(self, poses: list[Pose]) -> tuple[str | None, float]:
+    def _speed(self, level: int) -> float:
+        return self.cfg.max_speed_ms * LEVEL_FRAC[level]
+
+    def _steer_tick(self, t: float) -> list[GestureEvent]:
+        if self._steer_label is None or t - self._last_steer_cmd < STEER_PERIOD_S:
+            return []
+        self._last_steer_cmd = t
+        return [GestureEvent(t, self._steer_label, self._steer_command(self._steer_label, self._steer_conf))]
+
+    def _stop_steer(self, t: float, note: str) -> list[GestureEvent]:
+        self._steering = False
+        self._steer_label = None
+        self._cand = None
+        self._kill_lockout_until = t + KILL_LOCKOUT_S
+        return [GestureEvent(t, "steer_stop",
+                             Command(source="gesture", action="hold", confirmed=True),
+                             note)]
+
+    def _index_tip(self, hands: list[Hand], poses: list[Pose]) -> tuple[float, float] | None:
+        """Index fingertip while pointing. Start only on index-up; keep tracking if the finger tilts."""
+        best = None
+        for hand, pose in zip(hands, poses, strict=False):
+            level = int(pose.detail.get("level", 0))
+            pointing = pose.name in ("point", "steer") and (pose.name == "point" or level == 1)
+            if not pointing or len(hand.landmarks) != 21:
+                continue
+            if pose.direction != "up" and not self._circle_on:
+                continue
+            if best is None or pose.confidence > best[0]:
+                tip = hand.landmarks[8]
+                best = (pose.confidence, tip[0], tip[1])
+        if best is None:
+            return None
+        return best[1], best[2]
+
+    def _stop_orbit(self, t: float, note: str) -> list[GestureEvent]:
+        self.circle.reset()
+        self._circle_on = False
+        self._orbit_latched = False
+        self._orbit_finished = False
+        self._orbit_omega = 0.0
+        self._orbit_turned = 0.0
+        self._orbit_t = 0.0
+        self._kill_lockout_until = t + KILL_LOCKOUT_S
+        return [GestureEvent(t, "circle_stop",
+                             Command(source="gesture", action="hold", confirmed=True),
+                             note)]
+
+    def _orbit_event(self, t: float) -> list[GestureEvent]:
+        if t - self._last_circle_cmd < 0.07:
+            return []
+        dt = 0.0 if self._orbit_t <= 0.0 else max(0.0, t - self._orbit_t)
+        self._orbit_t = t
+        self._last_circle_cmd = t
+        vx, vy, vz, yaw_rate = orbit_velocity(
+            self._orbit_omega, 0.0, self.cfg.pilot_behind_drone, speed=self.cfg.max_speed_ms)
+        self._orbit_turned += abs(yaw_rate) * dt
+        if self._orbit_latched and self._orbit_turned >= 360.0:
+            self._orbit_finished = True
+            self.circle.reset()
+            self._circle_on = False
+            self._orbit_latched = False
+            self._kill_lockout_until = t + KILL_LOCKOUT_S
+            return [GestureEvent(t, "circle_stop",
+                                 Command(source="gesture", action="hold", confirmed=True),
+                                 "circle finished")]
+        cmd = Command(source="gesture", action="velocity", vx=vx, vy=vy, vz=vz,
+                      yaw_rate=yaw_rate, confidence=1.0, confirmed=True)
+        note = "clockwise" if yaw_rate > 0 else "counterclockwise"
+        return [GestureEvent(t, "circle", cmd, note)]
+
+    @staticmethod
+    def _one_finger_steer(poses: list[Pose]) -> bool:
         named = [p for p in poses if p.name != "none"]
-        if len(named) >= 2:
-            a, b = named[0], named[1]
-            if a.name == b.name == "open_palm":
-                return "enter_command_mode", min(a.confidence, b.confidence)
-            if a.name == b.name == "thumb" and a.direction == b.direction == "up":
-                return "takeoff", min(a.confidence, b.confidence)
-        if not named:
+        return (len(named) == 1 and named[0].name == "steer"
+                and int(named[0].detail.get("level", 0)) == 1)
+
+    def _circle_step(self, t: float, hands: list[Hand], poses: list[Pose],
+                     label: str | None) -> list[GestureEvent]:
+        # A fist, palm, two-hand forward/back, or 2-4 finger steer ends any circle.
+        # One finger still owns the circle: index-up can climb if it never rotates.
+        was_on = self._circle_on or self._orbit_latched
+        if label is not None and not self._one_finger_steer(poses):
+            if was_on:
+                return self._stop_orbit(t, "circle stopped")
+            self.circle.reset()
+            self._circle_on = False
+            return []
+        circling = self.circle.update(t, self._index_tip(hands, poses))
+        self._circle_on = circling
+        if self._orbit_finished:
+            if not circling:
+                self._orbit_finished = False
+                self._orbit_omega = 0.0
+                self._orbit_turned = 0.0
+                self._orbit_t = 0.0
+            return []
+        if circling and self.circle.omega:
+            self._orbit_omega = self.circle.omega
+        if circling and self.circle.lap:
+            self._orbit_latched = True
+        if circling or self._orbit_latched:
+            if self._orbit_omega == 0.0:
+                self._orbit_omega = 1.0
+            return self._orbit_event(t)
+        if was_on:
+            return self._stop_orbit(t, "circle stopped")
+        return []
+
+    @staticmethod
+    def _ground_gate(label: str | None, conf: float) -> tuple[str | None, float]:
+        """On the ground, upward hands mean take off. Climb and descend wait until the drone is flying."""
+        if label is None or label in ("kill", "takeoff"):
+            return label, conf
+        if label.startswith("move_up_") or label.startswith("move_forward_"):
+            return "takeoff", conf
+        if label.startswith("move_"):
             return None, 0.0
-        p = max(named, key=lambda q: q.confidence)
-        if p.name == "open_palm":
-            return "hold", p.confidence
-        if p.name == "fist":
-            return "land", p.confidence
-        if p.name == "point":
-            return f"move_{p.direction}", p.confidence
-        if p.name == "vsign" and p.direction in ("up", "down"):
-            return ("move_forward" if p.direction == "up" else "move_back"), p.confidence
-        if p.name == "thumb" and p.direction in ("left", "right"):
-            return f"yaw_{p.direction}", p.confidence
+        return label, conf
+
+    def _combine(self, hands: list[Hand], poses: list[Pose]) -> tuple[str | None, float]:
+        named = [(h, p) for h, p in zip(hands, poses, strict=False) if p.name != "none"]
+        fists = [p for _, p in named if p.name == "fist"]
+        if fists:
+            p = max(fists, key=lambda q: q.confidence)
+            return "kill", p.confidence
+        palms = [p for _, p in named if p.name == "open_palm"]
+        if palms:
+            p = max(palms, key=lambda q: q.confidence)
+            return "takeoff", p.confidence
+        ups = [(h, p) for h, p in named if p.name in ("steer", "point", "vsign")
+               and p.direction == "up"]
+        if len(ups) >= 2:
+            left_h, left_p = min(ups, key=lambda hp: hp[0].landmarks[0][0])
+            right_h, right_p = max(ups, key=lambda hp: hp[0].landmarks[0][0])
+            left_n = int(left_p.detail.get("level", 1))
+            right_n = int(right_p.detail.get("level", 1))
+            conf = min(left_p.confidence, right_p.confidence)
+            left_face = left_p.detail.get("facing", "palm")
+            right_face = right_p.detail.get("facing", "palm")
+            if left_face == "back" and right_face == "back":
+                return f"move_back_{left_n}_{right_n}", conf
+            if left_face != "back" and right_face != "back":
+                return f"move_forward_{left_n}_{right_n}", conf
+        steers = [p for _, p in named if p.name in ("steer", "point", "vsign")
+                  and p.direction in ("up", "down", "left", "right")]
+        if steers:
+            p = max(steers, key=lambda q: q.confidence)
+            level = int(p.detail.get("level", 2 if p.name == "vsign" else 1))
+            return f"move_{p.direction}_{level}", p.confidence
         return None, 0.0
 
     def _fire(self, t: float, label: str, conf: float) -> GestureEvent:
-        kind = self._kind(label)
-        if kind not in NO_MODE_NEEDED and not self.in_command_mode(t):
-            return GestureEvent(t, label, None, "ignored: not in command mode (hold both palms open)")
-        if label == "enter_command_mode":
-            self.command_mode_until = t + self.cfg.command_mode_s
-            return GestureEvent(t, label, None, "command mode on")
-        if kind not in NO_MODE_NEEDED:
-            self.command_mode_until = t + self.cfg.command_mode_s
+        if label == "kill":
+            return GestureEvent(t, "kill", None, "motor kill")
         return GestureEvent(t, label, self._command(label, conf))
 
     def _command(self, label: str, conf: float) -> Command:
-        c = self.cfg
-        side = 1.0 if c.pilot_behind_drone else -1.0          # pilot-right -> drone-right when behind it
-        base = dict(source="gesture", confidence=conf)
         if label == "takeoff":
-            return Command(action="arm_takeoff", confirmed=True, **base)   # the 2 s hold is the confirmation
-        if label == "land":
-            return Command(action="land", **base)
-        if label == "hold":
-            return Command(action="hold", **base)
-        moves = {
-            "move_left": dict(dy=-c.lateral_step_m * side),
-            "move_right": dict(dy=c.lateral_step_m * side),
-            "move_up": dict(dz=-c.vertical_step_m),
-            "move_down": dict(dz=c.vertical_step_m),
-            "move_forward": dict(dx=c.forward_step_m * side),
-            "move_back": dict(dx=-c.forward_step_m * side),
-        }
-        if label in moves:
-            return Command(action="move", **moves[label], **base)
-        if label in ("yaw_left", "yaw_right"):
-            deg = c.yaw_step_deg if label == "yaw_right" else -c.yaw_step_deg
-            return Command(action="yaw", yaw_deg=deg * side, **base)
+            return Command(source="gesture", action="arm_takeoff", confirmed=True,
+                           confidence=conf)   # the 2 s hold is the confirmation
+        if label.startswith("move_"):
+            return self._steer_command(label, conf)
         raise ValueError(label)
+
+    def _steer_command(self, label: str, conf: float) -> Command:
+        c = self.cfg
+        side = 1.0 if c.pilot_behind_drone else -1.0
+        # The hold is the confirmation. Real finger poses often score ~0.3–0.4, below the
+        # arbiter's 0.8 gesture gate, even when the direction is right.
+        base = dict(source="gesture", confidence=conf, confirmed=True)
+        parts = label.split("_")
+        if len(parts) == 4 and parts[1] in ("forward", "back"):
+            left_n, right_n = int(parts[2]), int(parts[3])
+            speed = 0.5 * (self._speed(left_n) + self._speed(right_n))
+            # More fingers on the left hand = more left-side power = yaw left.
+            yaw = -(left_n - right_n) * YAW_PER_FINGER_DPS * side
+            vx = speed if parts[1] == "forward" else -speed
+            return Command(action="velocity", vx=vx, yaw_rate=yaw, **base)
+        _, direction, level_s = parts
+        speed = self._speed(int(level_s))
+        vel = {
+            "forward": dict(vx=speed),
+            "left": dict(vy=-speed * side),
+            "right": dict(vy=speed * side),
+            "up": dict(vz=-speed),
+            "down": dict(vz=speed),
+        }
+        if direction not in vel:
+            raise ValueError(label)
+        return Command(action="velocity", **vel[direction], **base)

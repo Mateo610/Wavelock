@@ -423,7 +423,7 @@ function render(s) {
 
   $("tab-gesture").hidden = !s.gesture;
   const rows = Object.entries(s.components).map(([k, v]) => [k, esc(v)]);
-  if (s.gesture) rows.push(["gesture", esc(`${s.gesture.status}${s.gesture.command_mode ? " · COMMAND MODE" : ""} ${s.gesture.last}`)]);
+  if (s.gesture) rows.push(["gesture", esc(`${s.gesture.status} ${s.gesture.last}`)]);
   if (s.gamepad && s.gamepad.events.length) rows.push(["pad", esc(s.gamepad.events[0])]);
   rows.push(["uptime", `${s.uptime_s} s`]);
   kv($("system"), rows);

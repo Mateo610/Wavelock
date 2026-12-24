@@ -4,18 +4,22 @@ annotated frame (/gesture.mjpg) and the last result."""
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 
+from ground.gesture.camera import default_rotate, open_camera, orient
 from ground.gesture.engine import EngineConfig, GestureEngine
 
 log = logging.getLogger("wavelock.gesture")
 
 
 class GestureService:
-    def __init__(self, station, camera: int | str = 0, pilot_facing: bool = False):
+    def __init__(self, station, camera: int | str = "auto", pilot_facing: bool = False,
+                 rotate: int | None = None):
         self.station = station
         self.camera = camera
+        self.rotate = rotate
         self.engine = GestureEngine(EngineConfig(pilot_behind_drone=not pilot_facing))
         self.status = "starting"
         self.last = ""                      # last gesture + result
@@ -39,10 +43,19 @@ class GestureService:
             import cv2
             import mediapipe as mp
 
-            from ground.gesture.live import draw_overlay, ensure_model, hands_from_result, make_landmarker
+            from ground.gesture.live import (
+                detected_control,
+                draw_overlay,
+                ensure_model,
+                hands_from_result,
+                make_landmarker,
+                show_preview,
+            )
 
             landmarker = make_landmarker(ensure_model())
-            cap = cv2.VideoCapture(self.camera)
+            cap, camera = open_camera(self.camera)
+            self.camera = camera
+            rotate = default_rotate(camera) if self.rotate is None else self.rotate
             if not cap.isOpened():
                 self.status = f"error: can't open camera {self.camera}"
                 return
@@ -61,29 +74,40 @@ class GestureService:
                     time.sleep(0.2)
                     continue
                 self.status = "ok"
-                frame = cv2.flip(frame, 1)
+                frame = orient(frame, rotate)
                 t = time.monotonic()
                 ts = max(int(t * 1000), last_ts + 1)          # MediaPipe needs strictly increasing stamps
                 last_ts = ts
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
                 hands = hands_from_result(landmarker.detect_for_video(image, ts))
-                for ev in self.engine.update(t, hands):
-                    if ev.command is None:
+                armed = bool(self.station.link.snapshot().armed)
+                for ev in self.engine.update(t, hands, armed=armed):
+                    if ev.gesture == "kill":
+                        self.station.kill()
+                        self.last = "kill: motors stopped"
+                    elif ev.command is None:
                         self.last = f"{ev.gesture}: {ev.note}"
                     else:
                         d = self.station.submit(ev.command, wait=False)
                         self.last = f"{ev.gesture}: {'OK' if d.accepted else 'REFUSED'} {d.reason}"
-                    log.info("gesture %s", self.last)
-                self.frame = draw_overlay(frame, hands, self.engine, t, self.last)
+                    if ev.command is None or ev.command.action != "velocity":
+                        log.info("gesture %s", self.last)
+                shown = self.last or detected_control(self.engine)
+                self.frame = draw_overlay(frame, hands, self.engine, t, shown)
+                if os.environ.get("DISPLAY") and os.environ.get("WAVELOCK_GESTURE_WINDOW", "1") != "0":
+                    show_preview(frame, hands, self.engine, t, shown)
                 n += 1
                 if n % 30 == 0:
                     self.fps = 30 / max(time.monotonic() - t_fps, 1e-6)
                     t_fps = time.monotonic()
         finally:
             cap.release()
+            try:
+                landmarker.close()
+            except Exception:
+                pass
 
     def state(self) -> dict:
-        t = time.monotonic()
-        return {"status": self.status, "last": self.last, "command_mode": self.engine.in_command_mode(t),
+        return {"status": self.status, "last": self.last, "command_mode": True,
                 "fps": round(self.fps, 1)}

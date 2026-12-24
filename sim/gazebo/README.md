@@ -1,6 +1,6 @@
 # Gazebo 3D sim: start here
 
-This is the 3D version of our simulator: an 8 × 8 m living room with furniture and three animated people. A quadcopter flies there with a **fixed forward camera**, mounted where the WiFiLink 2 camera will be on the real drone. It runs the same ArduPilot firmware and the same indoor parameters as `sim/run_sitl.sh` (no GPS, optical flow + rangefinder). The camera streams to **UDP 5600**, the same port the real drone's video will use.
+This is the 3D version of our simulator: a 24 × 24 m living room with furniture and three animated people. A quadcopter flies there with a **fixed forward camera**, mounted where the WiFiLink 2 camera will be on the real drone. It runs the same ArduPilot firmware and the same indoor sensors as `sim/run_sitl.sh` (no GPS, optical flow + rangefinder). Gazebo play is faster: 2.5 m/s and 5 m/s², against the real drone's 0.5 m/s indoor cap. The camera streams to **UDP 5600**, the same port the real drone's video will use.
 
 Everything runs **natively on Pablo** (Ubuntu, RTX 3090). **No Docker.**
 
@@ -35,7 +35,7 @@ Open a terminal inside the **NoMachine** desktop (so the 3D window has somewhere
 
 ```bash
 cd ~/wavelock
-bash sim/gazebo/run_gazebo_sitl.sh          # room + SITL + camera stream; Ctrl+C stops all of it
+bash sim/gazebo/run_gazebo_sitl.sh          # room + SITL + camera stream + a small Arducam window
 ```
 
 Then, from a VS Code terminal (also on Pablo), fly it exactly like the plain simulator:
@@ -68,7 +68,7 @@ Then, on the Mac: `pip install -e ".[vision]" && python -m ground.video.view`.
 | File | What it does |
 |---|---|
 | `setup_pablo.sh` | One-time native install (Gazebo Harmonic, plugin, SITL, environment) |
-| `run_gazebo_sitl.sh` | Starts Gazebo, then ArduPilot SITL (`--model JSON`, our indoor params), then turns on the camera stream |
+| `run_gazebo_sitl.sh` | Starts Gazebo, then ArduPilot SITL (`--model JSON`, our indoor params), turns on the camera stream, and sets the 3D view to a third-person camera that follows the drone |
 | `env.sh` | `GZ_SIM_*` paths so Gazebo can find the plugin, our model and our world |
 | `make_model.py` | Generates `models/wavelock_iris` from ArduPilot's `iris_with_gimbal`, with the gimbal removed and a fixed 10°-up FPV camera added (1280×720, 30 fps, about 103° FOV). It is generated rather than committed because the plugin's models are LGPL and this repo is MIT. |
 | `worlds/wavelock_room.sdf` | The room. The drone starts at the centre facing +Y, toward the people. **andy_walking** walks a loop near the couch, **sam_standing** stands still and talks, and **jo_walking** paces along the west wall. |
@@ -91,6 +91,7 @@ The stock room's three people share one mesh and one texture, so the tracker can
 | `PreArm: Rangefinder 1: No Data` / takeoff refused "no rangefinder data" | Two causes, both fixed: (1) ArduPilot 4.7.3 drops the Gazebo rangefinder (SITL JSON bug, fixed upstream): `bash sim/gazebo/patch_ardupilot.sh` once; the run script refuses to start until it's patched. (2) Old drone model without the downward lidar: `python3 sim/gazebo/make_model.py`. The run script should print `rangefinder lidar publishing`. |
 | `PreArm: Accels inconsistent` for the first ~10–30 s | Normal: ArduPilot needs the IMUs to agree for 10 s after boot. The ground code waits for pre-arm OK. Only a problem if it never clears. |
 | Arming refused | The same pre-arm rules apply as in plain SITL. Wait for `prearm ok` (about 20 s after boot). Takeoff climbs in ALT_HOLD first. See [docs/decisions/0001](../../docs/decisions/0001-flow-only-takeoff.md). |
+| `Arm: Compass 1 not healthy` | Copter 4.7.3 refuses to arm without a healthy compass unless the EKF is fusing a non-compass yaw source. Gazebo needs the simulated magnetometer: `sim/gazebo/gazebo.parm` sets `COMPASS_ENABLE 1`. Restart `run_gazebo_sitl.sh` after pulling that file. The real drone stays compass-less. |
 
 ## Git: pull before you push
 

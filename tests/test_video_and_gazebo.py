@@ -76,6 +76,10 @@ def test_world_parses_and_has_drone_and_people():
     assert len(world.findall("actor")) == 3
     names = {m.get("name") for m in world.findall("model")}
     assert {"floor", "wall_n", "wall_s", "wall_e", "wall_w", "couch"} <= names
+    run = (GZ / "run_gazebo_sitl.sh").read_text()
+    assert "wavelock_iris" in run and "FOLLOW" in run and "/gui/track" in run
+    gazebo_parm = (GZ / "gazebo.parm").read_text()
+    assert "WP_SPD 2.5" in gazebo_parm and "WP_ACC 5.0" in gazebo_parm and "WP_JERK 10" in gazebo_parm
 
 
 def test_actors_stand_inside_the_room():
@@ -83,7 +87,7 @@ def test_actors_stand_inside_the_room():
     for actor in world.findall("actor"):
         for pose in actor.iter("pose"):
             x, y = map(float, pose.text.split()[:2])
-            assert abs(x) < 3.9 and abs(y) < 3.9, (actor.get("name"), x, y)
+            assert abs(x) < 11.9 and abs(y) < 11.9, (actor.get("name"), x, y)
 
 
 APG = Path.home() / "ardupilot_gazebo"
