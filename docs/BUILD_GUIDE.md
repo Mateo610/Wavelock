@@ -271,6 +271,8 @@ Do this **before soldering** so every wire is cut to a length you've seen. Front
    3. Lower it onto the plate: lenses into the window in the middle, the 4 screws into the 4 holes around the window (long side of the board front-to-back).
    4. Tighten each screw into the metal nut in the pocket underneath until snug.
    5. Write down which way the plug points (front/back/left/right) for `FLOW_ORIENT_YAW`.
+![Centre stack, side view](img/stack_side_view.png)
+
 5. **Stack (the 4 holes 25.5 mm apart around the middle).** Male-female (M-F) standoff = threaded post on one end, threaded hole on the other.
    1. **Level 1:** a **10 mm** M-F standoff on each hole, post up; M2 × 6 screw up from under the plate into it.
    2. **FC:** rubber grommets in its 4 holes, then lower it onto the posts. Pick the rotation that keeps the USB-C port reachable and the motor pads near their motors; note which way its arrow points (for `AHRS_ORIENTATION`). Plug the MTF-01 cable into the FC's GPS port.
