@@ -265,8 +265,21 @@ Do this **before soldering** so every wire is cut to a length you've seen. Front
 1. **Nuts into the plate.** Press a metal M2 nut (4.0 mm across flats) into each hex pocket on the rib side: 12 at the duct-tab holes, 4 around the centre window for the MTF-01. Snug is fine; a dab of CA holds a loose one.
 2. **Motors.** Each sits on its round pad on the flat face, wires pointing toward the centre along the arm. Screws come up from the rib side into the motor, through the slots (they fit anywhere along the slot). Use the motor's own short screws. Thread one into a bare motor first: it must stop before the copper windings. The motor should spin freely after tightening.
 3. **Ducts.** Notched ducts on the two **front** motors, notches facing the camera (either side of the tab that points at the centre); plain ducts at the rear. Line up the 3 tabs over the 3 holes, keep each motor's wires in the duct's wire notch, then M2 × 6 (or × 8) down through each tab into its nut. Stop when the head seats: the duct is TPU. Spin each prop by hand later: no rubbing.
-4. **MTF-01 (flow sensor).** Lenses **down** through the 19 × 10 window, plug **up**, board flat over the plate. Four M2 × 8 down through the board's corner holes, a **nylon nut on each between the board and the plate** as a 1.6 mm spacer, into the nuts underneath. Note which way the plug faces (needed for `FLOW_ORIENT_YAW`).
-5. **Stack (25.5 mm pattern, nylon kit).** M2 × 6 up from under the plate into four **10 mm** male-female standoffs → FC on its rubber grommets (USB-C where you can reach it; any rotation is fixed in `AHRS_ORIENTATION`) → four **6 mm** M-F standoffs → WiFiLink 2 → about **16 mm** more (15 mm + a nylon nut, or 10 + 6) → top deck → nylon nuts. The FC must clear the MTF-01's plug (about 1 mm), and leave **~3 mm of air above the WiFiLink fan** under the deck.
+4. **MTF-01 (flow sensor).** Brass tubes = lenses (point at the floor); white plug = top.
+   1. Plug its cable in now (the FC will sit right above it later).
+   2. Push an M2 × 8 screw down through each corner hole from the plug side. On the lens side, spin a **nylon nut** up each screw until it touches the board. These 4 nuts are spacers: they hold the board 1.6 mm off the plate so its small parts don't touch it.
+   3. Lower it onto the plate: lenses into the window in the middle, the 4 screws into the 4 holes around the window (long side of the board front-to-back).
+   4. Tighten each screw into the metal nut in the pocket underneath until snug.
+   5. Write down which way the plug points (front/back/left/right) for `FLOW_ORIENT_YAW`.
+5. **Stack (the 4 holes 25.5 mm apart around the middle).** Male-female (M-F) standoff = threaded post on one end, threaded hole on the other.
+   1. **Level 1:** a **10 mm** M-F standoff on each hole, post up; M2 × 6 screw up from under the plate into it.
+   2. **FC:** rubber grommets in its 4 holes, then lower it onto the posts. Pick the rotation that keeps the USB-C port reachable and the motor pads near their motors; note which way its arrow points (for `AHRS_ORIENTATION`). Plug the MTF-01 cable into the FC's GPS port.
+   3. **Check:** look from the side: the FC's lowest parts must clear the MTF-01's white plug (~1 mm). If they touch, add a nylon nut on each post under the FC.
+   4. **Level 2:** a **6 mm** M-F standoff onto each post sticking through the FC. Snug, but don't squash the grommets.
+   5. **WiFiLink 2:** plug its 6-pin cable into the FC's HD VTX (DJI) port, then lower it onto the posts.
+   6. **Level 3:** a **10 mm** then a **6 mm** M-F standoff on each post (16 mm total).
+   7. **Deck** on the posts, nylon nut on each.
+   8. **Check:** ~3 mm of air between the top of the WiFiLink fan and the deck. Touching → add a nylon nut per post under the deck.
 6. **Camera.** Camera mount on the nose holes (2 × M2 × 6). Camera in the mount by its two side screws (brass holes), lens forward. Check it clears the front ducts at your chosen tilt.
 7. **Battery.** Pad on the deck, ridges up, slots over the deck's strap slots, stop at the rear. Battery on top, leads out the back, rear end against the stop, strap through pad + deck.
 8. **Checks before soldering:**
